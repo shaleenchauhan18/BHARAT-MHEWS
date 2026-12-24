@@ -29,6 +29,9 @@ export const SEVERITIES = { minor: "Minor", moderate: "Moderate", severe: "Sever
 export const tierFor = (score) =>
   score >= 75 ? "red" : score >= 50 ? "orange" : score >= 30 ? "yellow" : "green";
 
+// Rounds down so that a score of 74.9 never appears as 75, which is the next tier.
+export const wholeScore = (score) => Math.floor(score);
+
 export const cssColor = (name) => {
   const probe = document.createElement("span");
   probe.style.color = `var(--${name})`;

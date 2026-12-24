@@ -1,4 +1,4 @@
-import { HAZARDS, SOURCES, TIERS, api, el, formatTime, tierFor } from "./api.js";
+import { HAZARDS, SOURCES, TIERS, api, el, formatTime, tierFor, wholeScore } from "./api.js";
 import { createAlerts } from "./alerts.js";
 import { drawDominant, drawTrajectory } from "./charts.js";
 import { createMap, reportPin } from "./map.js";
@@ -6,10 +6,11 @@ import { createQueue } from "./queue.js";
 import { createReplay } from "./replay.js";
 import { createReports } from "./reports.js";
 import { createSimulator } from "./simulator.js";
+import { createSituationReport } from "./sitrep.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const byId = (id) => document.getElementById(id);
-const state = { hazard: "all", scenario: null, feed: null, map: null, zoneId: null, forecast: null, drawerForecast: null, request: 0, replay: null, zones: [], reports: [], showReports: true };
+const state = { hazard: "all", scenario: null, feed: null, map: null, zoneId: null, forecast: null, drawerForecast: null, request: 0, replay: null, earthquakes: null, metrics: null, zones: [], reports: [], showReports: true };
 const alertFeed = createAlerts();
 const drawer = byId("drawer");
 
@@ -49,7 +50,7 @@ const renderCards = () => {
   const top = zoneById(summary.highest_zone_id);
   const card = (value, ...label) => el("div", { class: "card" }, el("b", { textContent: value }), el("span", {}, ...label));
   byId("cards").replaceChildren(
-    card(Math.round(top.display_score), `Highest: ${top.name}`),
+    card(wholeScore(top.display_score), `Highest: ${top.name}`),
     card(Math.round(summary.average_score), state.replay ? "Scenario average" : "National average"),
     ...["red", "orange", "yellow", "green"].map((tier) => card(summary.tier_counts[tier], tierBadge(tier))),
   );
@@ -66,7 +67,7 @@ const renderQueue = () => {
         { type: "button" },
         el("span", { textContent: position + 1 }),
         el("span", {}, zone.name, el("small", { textContent: `${zone.state} · ${HAZARDS[zone.dominant_hazard]}${change}` })),
-        el("span", { class: "score" }, String(Math.round(zone.display_score)), el("small", {}, tierBadge(zone.tier))),
+        el("span", { class: "score" }, String(wholeScore(zone.display_score)), el("small", {}, tierBadge(zone.tier))),
       );
       button.addEventListener("click", () => openDrawer(zone.id));
       return el("li", {}, button);
@@ -196,7 +197,7 @@ const openDrawer = async (zoneId) => {
     .map(([hazard, score]) => {
       const fill = el("i");
       fill.style.width = `${score}%`;
-      return el("div", { class: `bar tier-${tierFor(score)}` }, HAZARDS[hazard], el("div", { class: "track" }, fill), el("b", { textContent: Math.round(score) }));
+      return el("div", { class: `bar tier-${tierFor(score)}` }, HAZARDS[hazard], el("div", { class: "track" }, fill), el("b", { textContent: wholeScore(score) }));
     });
   const rows = Object.values(zone.inputs).map((input) =>
     el("tr", {}, el("td", { textContent: input.label }), el("td", { textContent: `${input.value} ${input.unit === "0–1" ? "" : input.unit}` }), el("td", { textContent: SOURCES[input.source] })),
@@ -205,7 +206,7 @@ const openDrawer = async (zoneId) => {
   byId("drawer-body").replaceChildren(
     ...(state.feed.simulated ? [el("p", {}, el("strong", { textContent: "Simulated scenario" }))] : []),
     ...(state.replay ? [el("p", {}, el("strong", { textContent: `Historical replay, ${formatTime(state.feed.generated_at)} IST` }))] : []),
-    el("p", { class: "verdict" }, `Composite risk ${Math.round(zone.composite)} · `, tierBadge(compositeTier)),
+    el("p", { class: "verdict" }, `Composite risk ${wholeScore(zone.composite)} · `, tierBadge(compositeTier)),
     ...(zone.advisory ? [el("p", { class: "advisory", textContent: zone.advisory })] : []),
     el("h3", { textContent: "Risk by hazard" }),
     ...bars,
@@ -238,6 +239,7 @@ const openDrawer = async (zoneId) => {
 const loadEarthquakes = async () => {
   try {
     const feed = await api.earthquakes();
+    state.earthquakes = feed;
     byId("quakes-note").textContent = `${SOURCES[feed.source_status]} data, last 7 days, India and nearby regions. ${feed.note}`;
     byId("quakes").replaceChildren(
       ...feed.events.slice(0, 6).map((event) =>
@@ -257,6 +259,7 @@ const loadEarthquakes = async () => {
 const loadMetrics = async () => {
   try {
     const metrics = await api.metrics();
+    state.metrics = metrics;
     byId("metrics-note").textContent = metrics.caveat;
     byId("metrics").replaceChildren(
       ...Object.entries(metrics.hazards).map(([hazard, values]) =>
@@ -370,6 +373,7 @@ const start = async () => {
   state.zones = state.feed.zones;
   simulator.setZones(state.zones);
   createReports({ zones: state.zones, settings: metadata?.map, officialEnabled: metadata?.official_reports_enabled ?? true, queue });
+  createSituationReport(state);
   replay.load();
 
   const select = byId("trajectory-zone");

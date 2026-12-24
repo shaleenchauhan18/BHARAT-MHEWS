@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: bharat-mhews
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r backend/requirements.txt && python -m backend.ml_model
+    startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.6
+      - key: MHEWS_TRAIN_WORKERS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MHEWS_OFFICIAL_CODE
+        generateValue: true

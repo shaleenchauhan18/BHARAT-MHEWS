@@ -1,5 +1,4 @@
 import hmac
-import logging
 import secrets
 import sqlite3
 from collections.abc import AsyncIterator
@@ -8,8 +7,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime
 
@@ -32,15 +34,11 @@ from backend.schemas import (
 )
 from backend.zones import ZONES, ZONES_BY_ID
 
-logger = logging.getLogger("uvicorn.error")
-
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     database.initialise()
     config.UPLOADS_PATH.mkdir(parents=True, exist_ok=True)
-    if not config.MODEL_PATH.exists():
-        logger.info("No trained models found. Training them now.")
     await run_in_threadpool(ml_model.get_bundle)
     yield
 
@@ -48,13 +46,40 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Bharat-MHEWS",
     description=config.DISCLAIMER,
-    version="1.0.0",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
 
+def allow_origins(application: FastAPI, origins: list[str]) -> None:
+    if origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
+
+
+allow_origins(app, config.CORS_ORIGINS)
+
+
+@app.exception_handler(RequestValidationError)
+async def reject_invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+    # Submitted values are left out: NaN cannot be encoded as JSON, and one may be an official code.
+    detail = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 def official_reports_enabled() -> bool:
     return len(config.OFFICIAL_CODE) >= config.OFFICIAL_CODE_MIN_LENGTH
+
+
+@app.get("/api/ready")
+def ready() -> dict[str, str]:
+    if not ml_model.is_ready():
+        raise HTTPException(503, "Models are still loading")
+    return {"status": "ready"}
 
 
 @app.get("/api/health")

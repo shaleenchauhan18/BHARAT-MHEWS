@@ -1,4 +1,4 @@
-import { HAZARDS, el, formatTime } from "./api.js";
+import { HAZARDS, el, formatTime, wholeScore } from "./api.js";
 
 const STAGES = { watch: "Watch", alert: "Alert", action: "Take action" };
 const LANGUAGES = { en: "English", hi: "हिन्दी", ta: "தமிழ்", bn: "বাংলা", as: "অসমীয়া" };
@@ -80,7 +80,7 @@ export const createAlerts = () => {
           "button",
           { type: "button" },
           el("span", {}, `${alert.zone_name} · ${HAZARDS[alert.hazard]}`, el("small", {}, verificationBadge(alert), citizenNote(alert.citizen_reports))),
-          el("span", { class: `score tier-${alert.tier}` }, el("i", { class: "dot" }), STAGES[alert.stage], el("small", { textContent: `${alert.source === "field_report" ? "Model score" : "Score"} ${Math.floor(alert.score)}` })),
+          el("span", { class: `score tier-${alert.tier}` }, el("i", { class: "dot" }), STAGES[alert.stage], el("small", { textContent: `${alert.source === "field_report" ? "Model score" : "Score"} ${wholeScore(alert.score)}` })),
         );
         button.setAttribute("aria-pressed", String(key === selected));
         button.addEventListener("click", () => {

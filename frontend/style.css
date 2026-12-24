@@ -158,6 +158,10 @@ input:not([type="range"], [type="checkbox"]), textarea { font: inherit; font-siz
 
 footer { max-width: 1560px; margin: 0 auto; padding: 8px 24px 32px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; }
 
+#sitrep-form { display: grid; gap: 14px; }
+#sitrep-form label { display: grid; gap: 4px; }
+#sitrep { display: none; }
+
 @media (max-width: 1000px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -166,4 +170,34 @@ footer { max-width: 1560px; margin: 0 auto; padding: 8px 24px 32px; color: var(-
   .masthead, .layout, footer, .sim-banner, .error { padding-left: 16px; padding-right: 16px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #map { height: 400px; }
+}
+
+@page { size: A4; margin: 12mm 13mm; }
+@media print {
+  :root, :root[data-theme] { color-scheme: light; }
+  html, body { background: #fff; }
+  body { color: #172126; font-size: 9pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body > *:not(#sitrep) { display: none !important; }
+  #sitrep { display: block; }
+  #sitrep header { display: flex; justify-content: space-between; align-items: end; gap: 8mm; padding-bottom: 2mm; border-bottom: 2.5pt solid var(--head); }
+  #sitrep h1 { font-size: 17pt; color: var(--head); }
+  #sitrep h2 { font-size: 11pt; margin-bottom: 1mm; color: var(--head); break-after: avoid; }
+  #sitrep header p { text-align: right; }
+  #sitrep section { margin-top: 3.5mm; break-inside: avoid; }
+  #sitrep .note, #sitrep td small { color: #46545b; font-size: 8pt; }
+  #sitrep table { margin: 0; font-size: 8.5pt; }
+  #sitrep th, #sitrep td { padding: 1mm 1.5mm; border-top: .5pt solid #b9c2c6; text-align: left; vertical-align: top; }
+  #sitrep td:first-child, #sitrep th { white-space: nowrap; }
+  #sitrep .free-text { overflow-wrap: anywhere; }
+  #sitrep th { border-top: 0; background: #e6ecee; }
+  #sitrep .number { text-align: right; }
+  #sitrep tr, #sitrep li { break-inside: avoid; }
+  #sitrep ul { padding-left: 4mm; list-style: disc; }
+  #sitrep .mode { margin-top: 3mm; padding: 2mm 3mm; border: 1.5pt solid #5b2a86; font-weight: 600; }
+  #sitrep .disclaimer { margin-top: 2.5mm; padding: 1.5mm 3mm; border-left: 3pt solid var(--red); background: #f5f6f7; }
+  #sitrep .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-top: 3mm; }
+  #sitrep .totals div { padding: 1.5mm 3mm; border: .5pt solid #b9c2c6; border-left: 4pt solid var(--tier); }
+  #sitrep .totals b { font-size: 14pt; }
+  #sitrep .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  #sitrep .dot { width: 7pt; height: 7pt; margin-right: 3pt; }
 }

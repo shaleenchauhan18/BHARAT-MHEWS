@@ -1,8 +1,13 @@
+import math
 import time
 
+import httpx
 import pytest
 
+from backend import config, data_sources, hazards
 from backend.hazards import HAZARDS
+from backend.zones import ZONES
+from tests.conftest import earthquake_response, weather_response
 
 ENDPOINTS = [
     "/",
@@ -135,3 +140,204 @@ def test_metrics_state_their_limits(client):
 def test_metadata_separates_live_and_simulated_feeds(client):
     kinds = {feed["type"] for feed in client.get("/api/metadata").json()["data_feeds"]}
     assert kinds == {"live_open_api", "simulated_ground_sensor", "static_reference"}
+
+
+TIER_EDGES = [
+    (0.0, "green"),
+    (29.99, "green"),
+    (29.996, "yellow"),
+    (30.0, "yellow"),
+    (49.99, "yellow"),
+    (49.996, "orange"),
+    (50.0, "orange"),
+    (74.99, "orange"),
+    (74.996, "red"),
+    (75.0, "red"),
+    (100.0, "red"),
+]
+LABELS = {
+    "green": "Normal",
+    "yellow": "Watch / Be Updated",
+    "orange": "Alert / Be Prepared",
+    "red": "Action / Take Action",
+}
+STAGES = {"yellow": "watch", "orange": "alert", "red": "action"}
+ZERO_INPUTS = {
+    "rainfall_24h_mm": 0,
+    "temperature_c": 0,
+    "wind_speed_kmh": 0,
+    "soil_moisture": 0,
+}
+
+
+def tier_from_published_score(score):
+    return next(tier for threshold, tier in config.TIER_THRESHOLDS if score >= threshold)
+
+
+def fix_scores(monkeypatch, hazard, score):
+    def fixed(conditions, _):
+        return [{name: score if name == hazard else 0.0 for name in HAZARDS} for _ in conditions]
+
+    monkeypatch.setattr(hazards, "score_conditions", fixed)
+
+
+def assert_scores_are_valid(feed):
+    assert len(feed["zones"]) == 24
+    for zone in feed["zones"]:
+        for score in [*zone["scores"].values(), zone["composite"], zone["display_score"]]:
+            assert math.isfinite(score) and 0 <= score <= 100
+        assert zone["tier"] == tier_from_published_score(zone["display_score"])
+
+
+@pytest.mark.parametrize("hazard", HAZARDS)
+def test_hazard_filter_ranks_and_alerts_on_that_hazard_only(client, hazard):
+    scenario = {"rainfall_24h_mm": 300, "wind_speed_kmh": 120, "temperature_c": 47, "seismic_magnitude": 7}
+    feed = client.post("/api/simulate", json={"hazard": hazard, **scenario}).json()
+    assert feed["hazard"] == hazard
+    assert_scores_are_valid(feed)
+    ranked = [zone["scores"][hazard] for zone in feed["zones"]]
+    assert ranked == sorted(ranked, reverse=True)
+    assert feed["summary"]["highest_zone_id"] == feed["zones"][0]["id"]
+    assert {alert["hazard"] for alert in feed["alerts"]} == {hazard}
+
+
+def test_hazard_filter_defaults_to_all_and_keeps_scores_unchanged(client):
+    default, flood = client.get("/api/zones").json(), client.get("/api/zones?hazard=flood").json()
+    assert default["hazard"] == "all"
+    scores = {zone["id"]: zone["scores"] for zone in default["zones"]}
+    assert scores == {zone["id"]: zone["scores"] for zone in flood["zones"]}
+
+
+@pytest.mark.parametrize("value", ["", "FLOOD", "volcano", "flood,cyclone"])
+def test_malformed_hazard_filters_are_rejected(client, value):
+    assert client.get("/api/zones", params={"hazard": value}).status_code == 422
+
+
+def test_metadata_publishes_the_four_tiers(client):
+    tiers = client.get("/api/metadata").json()["tiers"]
+    assert {item["tier"]: item["minimum_score"] for item in tiers} == {
+        "red": 75,
+        "orange": 50,
+        "yellow": 30,
+        "green": 0,
+    }
+    assert {item["tier"]: item["label"] for item in tiers} == LABELS
+
+
+@pytest.mark.parametrize("hazard", ["all", "flood"])
+@pytest.mark.parametrize(("score", "tier"), TIER_EDGES)
+def test_published_score_and_tier_agree_at_every_edge(client, monkeypatch, score, tier, hazard):
+    fix_scores(monkeypatch, "flood", score)
+    feed = client.get("/api/zones", params={"hazard": hazard}).json()
+    for zone in feed["zones"]:
+        assert zone["display_score"] == round(score, 2)
+        assert (zone["tier"], zone["tier_label"]) == (tier, LABELS[tier])
+    assert feed["summary"]["tier_counts"] == {name: 24 * (name == tier) for name in LABELS}
+    stages = {alert["stage"] for alert in feed["alerts"]}
+    assert stages == ({STAGES[tier]} if tier in STAGES else set())
+
+
+@pytest.mark.parametrize(("score", "tier"), TIER_EDGES)
+def test_forecast_tiers_agree_at_every_edge(client, monkeypatch, score, tier):
+    fix_scores(monkeypatch, "flood", score)
+    points = client.get("/api/zones/puri/forecast").json()["points"]
+    assert {(point["composite"], point["tier"]) for point in points} == {(round(score, 2), tier)}
+
+
+def test_simulating_all_zeros_is_a_real_scenario(client):
+    feed = client.post("/api/simulate", json=ZERO_INPUTS).json()
+    assert_scores_are_valid(feed)
+    for zone in feed["zones"]:
+        assert zone["affected"] is True
+        for key in ("rain_24h_mm", "temperature_c", "wind_speed_kmh", "wind_gust_kmh", "soil_moisture"):
+            assert zone["inputs"][key]["value"] == 0
+            assert zone["inputs"][key]["source"] == "scenario_override"
+        assert all(zone["scores"][name] < 30 for name in ("flood", "cyclone", "heatwave", "wildfire"))
+
+
+@pytest.mark.parametrize("name", ZERO_INPUTS)
+def test_a_single_zero_counts_as_an_override(client, name):
+    reply = client.post("/api/simulate", json={name: 0, "zone_ids": ["puri"]})
+    assert reply.status_code == 200
+    puri = next(zone for zone in reply.json()["zones"] if zone["id"] == "puri")
+    assert "scenario_override" in {item["source"] for item in puri["inputs"].values()}
+
+
+def respond_with(monkeypatch, values):
+    def reply(request):
+        if request.url.host != "api.open-meteo.com":
+            return httpx.Response(200, json=earthquake_response())
+        results = weather_response()
+        for result in results:
+            for name, value in values.items():
+                result["hourly"][name] = [value] * len(result["hourly"]["time"])
+        return httpx.Response(200, json=results)
+
+    monkeypatch.setattr(
+        data_sources, "create_client", lambda: httpx.Client(transport=httpx.MockTransport(reply))
+    )
+
+
+def test_weather_of_all_zeros_is_scored(client, monkeypatch):
+    respond_with(monkeypatch, dict.fromkeys(data_sources.WEATHER_VARIABLES, 0))
+    feed = client.get("/api/zones").json()
+    assert feed["feeds"]["weather"]["status"] == "live_api"
+    assert_scores_are_valid(feed)
+
+
+def test_missing_weather_values_are_reported_not_invented(client, monkeypatch):
+    missing = [name for name in data_sources.WEATHER_VARIABLES if name != "temperature_2m"]
+    respond_with(monkeypatch, dict.fromkeys(missing))
+    feed = client.get("/api/zones").json()
+    assert_scores_are_valid(feed)
+    for zone in feed["zones"]:
+        assert zone["inputs"]["wind_speed_kmh"]["value"] == "unavailable"
+        assert zone["inputs"]["rain_24h_mm"]["value"] == "unavailable"
+    assert client.post("/api/simulate", json=ZERO_INPUTS).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"rainfall_24h_mm": 1000},
+        {"temperature_c": -30},
+        {"temperature_c": 55},
+        {"wind_speed_kmh": 350},
+        {"soil_moisture": 0.6},
+        {"seismic_magnitude": 3},
+        {"seismic_magnitude": 9.5},
+    ],
+)
+def test_simulation_accepts_its_documented_limits(client, body):
+    reply = client.post("/api/simulate", json=body)
+    assert reply.status_code == 200
+    assert_scores_are_valid(reply.json())
+
+
+def test_more_rain_never_lowers_flood_or_landslide_risk(client):
+    previous = None
+    for rain in (0, 50, 150, 300, 600):
+        feed = client.post("/api/simulate", json={"rainfall_24h_mm": rain}).json()
+        current = {
+            (zone["id"], name): zone["scores"][name]
+            for zone in feed["zones"]
+            for name in ("flood", "landslide")
+        }
+        if previous:
+            assert all(current[key] >= previous[key] for key in current)
+        previous = current
+
+
+def test_simulation_covers_many_zones_and_labels_its_result(client):
+    chosen = ["puri", "kolkata"]
+    feed = client.post("/api/simulate", json={"wind_speed_kmh": 150, "zone_ids": chosen}).json()
+    assert {zone["id"] for zone in feed["zones"] if zone["affected"]} == set(chosen)
+    assert {zone["id"] for zone in feed["zones"]} == {zone.id for zone in ZONES}
+    assert feed["disclaimer"] == config.DISCLAIMER
+    assert all(alert["cap"]["status"] == "Exercise" for alert in feed["alerts"])
+
+
+@pytest.mark.parametrize("content", [b"", b"not json", b"[]", b'{"rainfall_24h_mm": NaN}'])
+def test_malformed_simulation_bodies_are_rejected(client, content):
+    reply = client.post("/api/simulate", content=content, headers={"Content-Type": "application/json"})
+    assert reply.status_code == 422

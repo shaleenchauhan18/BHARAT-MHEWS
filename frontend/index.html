@@ -24,6 +24,7 @@
     <div class="masthead-tools">
       <div class="feeds" id="feeds" aria-live="polite">Loading feeds…</div>
       <button type="button" id="sync-badge" aria-live="polite">Online</button>
+      <button type="button" id="sitrep-open" disabled>Export situation report</button>
       <button type="button" id="report-open" disabled>Report a hazard</button>
       <button type="button" id="theme-toggle">Dark mode</button>
     </div>
@@ -175,6 +176,20 @@
       <p class="note wide">Reports are public, with the location rounded to about 1 km. Photos are stored but not shown.</p>
     </form>
   </dialog>
+
+  <dialog id="sitrep-dialog" class="modal" aria-labelledby="sitrep-title">
+    <div class="drawer-head">
+      <h2 id="sitrep-title">Export situation report</h2>
+      <button type="button" id="sitrep-close">Close</button>
+    </div>
+    <form id="sitrep-form">
+      <label>Area covered <select id="sitrep-scope"></select></label>
+      <p class="note" id="sitrep-note"></p>
+      <button type="submit" class="primary">Print or save as PDF</button>
+    </form>
+  </dialog>
+
+  <article id="sitrep" lang="en-IN"></article>
 
   <dialog id="queue-dialog" class="modal" aria-labelledby="queue-dialog-title">
     <div class="drawer-head">

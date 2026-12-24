@@ -1,4 +1,4 @@
-import { HAZARDS, SEVERITIES, TIERS, cssColor, el, formatTime } from "./api.js";
+import { HAZARDS, SEVERITIES, TIERS, cssColor, el, formatTime, wholeScore } from "./api.js";
 
 const INDIA = [[7, 68], [36, 97]];
 
@@ -76,7 +76,7 @@ export const createMap = (settings, onSelect) => {
           el(
             "span",
             {},
-            `${zone.name}: ${Math.round(zone.display_score)}, ${TIERS[zone.tier].label}. Main hazard: ${HAZARDS[zone.dominant_hazard]}`,
+            `${zone.name}: ${wholeScore(zone.display_score)}, ${TIERS[zone.tier].label}. Main hazard: ${HAZARDS[zone.dominant_hazard]}`,
           ),
         );
       }

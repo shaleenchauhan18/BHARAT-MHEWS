@@ -1,3 +1,4 @@
+import logging
 import os
 import threading
 import time
@@ -21,6 +22,7 @@ from backend import config
 from backend.data_generator import FEATURES, generate
 
 MODEL_VERSION = 1
+logger = logging.getLogger("uvicorn.error")
 _lock = threading.Lock()
 _bundle: dict[str, Any] | None = None
 
@@ -87,7 +89,7 @@ def train_hazard(hazard: str) -> tuple[CalibratedClassifierCV, dict[str, Any]]:
 
 
 def train_all() -> dict[str, Any]:
-    workers = max(1, min(len(FEATURES), (os.cpu_count() or 2) // 2))
+    workers = config.TRAIN_WORKERS or max(1, min(len(FEATURES), (os.cpu_count() or 2) // 2))
     results = joblib.Parallel(n_jobs=workers)(
         joblib.delayed(train_hazard)(hazard) for hazard in FEATURES
     )
@@ -111,22 +113,39 @@ def save_bundle(bundle: dict[str, Any]) -> None:
     temporary.replace(config.MODEL_PATH)
 
 
-def bundle_is_current(bundle: dict[str, Any]) -> bool:
+def bundle_is_current(bundle: Any) -> bool:
     return (
-        bundle.get("version") == MODEL_VERSION
+        isinstance(bundle, dict)
+        and bundle.get("version") == MODEL_VERSION
         and bundle.get("sklearn_version") == sklearn.__version__
         and bundle.get("features") == {hazard: list(names) for hazard, names in FEATURES.items()}
     )
+
+
+def load_saved_bundle() -> dict[str, Any] | None:
+    if not config.MODEL_PATH.exists():
+        logger.info("No trained models found. Training them now.")
+        return None
+    try:
+        bundle = joblib.load(config.MODEL_PATH)
+    except Exception as error:
+        logger.warning("Saved models are unreadable (%s). Training again.", type(error).__name__)
+        return None
+    if not bundle_is_current(bundle):
+        logger.info("Saved models are out of date. Training again.")
+        return None
+    return bundle
+
+
+def is_ready() -> bool:
+    return _bundle is not None
 
 
 def get_bundle() -> dict[str, Any]:
     global _bundle
     with _lock:
         if _bundle is None:
-            if config.MODEL_PATH.exists():
-                loaded = joblib.load(config.MODEL_PATH)
-                if bundle_is_current(loaded):
-                    _bundle = loaded
+            _bundle = load_saved_bundle()
             if _bundle is None:
                 trained = train_all()
                 save_bundle(trained)

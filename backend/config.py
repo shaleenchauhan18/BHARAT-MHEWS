@@ -44,6 +44,13 @@ OFFICIAL_CODE = os.environ.get("MHEWS_OFFICIAL_CODE", "")
 OFFICIAL_CODE_MIN_LENGTH = 8
 CLOCK_SKEW_SECONDS = 5 * 60
 
+CORS_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("MHEWS_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+TRAIN_WORKERS = int(os.environ.get("MHEWS_TRAIN_WORKERS") or 0)
+
 ALERT_MINIMUM_SCORE = 30.0
 ALERT_VALID_HOURS = 6
 CONFIRMATION_HOURS = 24

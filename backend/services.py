@@ -157,7 +157,8 @@ def assess_moments(
         seismic,
         strict=True,
     ):
-        composite = hazards.composite_score(zone_scores)
+        composite = round(hazards.composite_score(zone_scores), 2)
+        zone_scores = {name: round(score, 2) for name, score in zone_scores.items()}
         display = composite if hazard == HazardFilter.all else zone_scores[hazard.value]
         tier = hazards.tier_for(display)
         results.append(
@@ -169,10 +170,10 @@ def assess_moments(
                 lat=zone.lat,
                 lon=zone.lon,
                 seismic_zone=zone.seismic_zone,
-                scores={name: round(score, 2) for name, score in zone_scores.items()},
-                composite=round(composite, 2),
+                scores=zone_scores,
+                composite=composite,
                 dominant_hazard=hazards.dominant_hazard(zone_scores),
-                display_score=round(display, 2),
+                display_score=display,
                 tier=tier,
                 tier_label=config.TIER_LABELS[tier],
                 advisory=advisory,
@@ -287,12 +288,12 @@ def zone_forecast(zone: Zone) -> ZoneForecast:
     for index, scores in zip(
         indices, hazards.score_conditions(conditions, [seismic] * FORECAST_HOURS), strict=True
     ):
-        composite = hazards.composite_score(scores)
+        composite = round(hazards.composite_score(scores), 2)
         points.append(
             ForecastPoint(
                 time=datetime.fromtimestamp(series["time"][index], UTC),
                 scores={name: round(score, 2) for name, score in scores.items()},
-                composite=round(composite, 2),
+                composite=composite,
                 tier=hazards.tier_for(composite),
             )
         )

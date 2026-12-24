@@ -1,27 +1,139 @@
 # Bharat-MHEWS
 
-An all-India dashboard that scores six natural hazards in 24 monitoring zones.
+**An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
-**This is a decision-support demonstration, not an official warning service.** Follow IMD, NCS, INCOIS, CWC and NDMA for official alerts.
+It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
 
-## Run it
+> **This is not an official warning service.** It is not connected to SACHET or any government system, and it sends no messages. For real alerts, follow [SACHET](https://sachet.ndma.gov.in/), IMD, NCS, INCOIS, CWC and NDMA. In an emergency in India, call 112.
+
+## What it does
+
+- **Risk map and priority queue** for all hazards together or one at a time
+- **Alert feed** that moves from Watch to Alert to Take action
+- **Field reports** from citizens and officials, with a map pin and optional photo, queued while offline
+- **SMS previews** in English, Hindi, Tamil, Bengali and Assamese
+- **Historical replay** of Cyclone Fani (2019), the Uttarakhand disaster (2013) and the North India heatwave (2024)
+- **Scenario simulator** for rain, temperature, wind, soil moisture and earthquake magnitude
+- **Situation report** for India or one state, as a 1–2 page PDF
+
+## How it relates to SACHET
+
+[SACHET](https://pib.gov.in/PressReleasePage.aspx?PRID=2140843) is India's Integrated Alert System, developed by C-DOT for NDMA. It uses the Common Alerting Protocol (CAP), a standard format for emergency alerts. [Agencies such as IMD, CWC, INCOIS, DGRE and FSI](https://www.moes.gov.in/sites/default/files/PIB2159342.pdf) issue the warnings, which reach people by SMS and other channels.
+
+This project imitates the shape of that workflow:
+
+| Step | In this project |
+|---|---|
+| Detect | Models and rules score each zone |
+| Classify | Four colour tiers: Green, Yellow, Orange, Red |
+| Verify | A field official confirms; citizen reports are supporting evidence |
+| Format | CAP-style fields: event, urgency, severity, certainty, area and expiry |
+| Send | **Preview only.** Nothing is sent |
+
+CAP status is always `Test` or `Exercise`, never `Actual`. The fields follow CAP naming, but the app does not produce CAP XML.
+
+## What is live and what is simulated
+
+| Data | Status | Source |
+|---|---|---|
+| Weather and soil moisture | **Live**, from weather models rather than local instruments | Open-Meteo |
+| Recent earthquakes | **Live** | USGS |
+| Replay weather | **Real archive**, modelled and saved in this repository | Open-Meteo |
+| Temperature normals | **Reference**, 2021–2025 means, not IMD's 30-year climatology | Open-Meteo |
+| Terrain, coast, vegetation, seismic zone | **Reference**, hand-curated approximations | This project |
+| Basin saturation, slope pore pressure | **Simulated.** No physical sensors exist | This project |
+| Model training data | **Synthetic.** No real disaster records were used | This project |
+
+If a live feed fails, the app uses its last saved response, then bundled sample data. Every value is tagged with its source.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources
+        OM[Open-Meteo weather]
+        US[USGS earthquakes]
+        AR[Saved archive weather]
+        SY[Synthetic training data]
+    end
+    subgraph Backend["FastAPI backend"]
+        FD[Feeds with cache and fallback]
+        ML[Five calibrated models]
+        EQ[Earthquake rules]
+        RK[Risk scores and tiers]
+        AL[Alerts and SMS text]
+        DB[(SQLite)]
+    end
+    subgraph Browser["Browser dashboard"]
+        UI[Map, queue and alert feed]
+        QU[Offline report queue]
+        PDF[Situation report PDF]
+    end
+    OM -->|hourly weather| FD
+    US -->|recent events| FD
+    FD <-->|cached responses| DB
+    FD -->|zone conditions| ML
+    FD -->|magnitude and distance| EQ
+    AR -->|replay hours| ML
+    SY -->|trains| ML
+    ML -->|probabilities| RK
+    EQ -->|shaking score| RK
+    RK -->|scores of 30 or more| AL
+    DB -->|field reports| AL
+    AL -->|JSON| UI
+    QU -->|sends when online| DB
+    UI -->|print| PDF
+```
+
+## Scores and tiers
+
+Each hazard scores 0–100. The composite is `max + 0.15 × second × (100 − max) / 100`, so one severe hazard is never averaged away.
+
+| Score | Tier | Alert stage |
+|---|---|---|
+| 0–29 | Green, Normal | None |
+| 30–49 | Yellow | Watch |
+| 50–74 | Orange | Alert |
+| 75–100 | Red | Take action |
+
+An alert counts as confirmed only when an official reports the same hazard and zone within 24 hours and 100 km. Unverified alerts are never hidden or lowered.
+
+## Model metrics
+
+| Hazard | Method | Recall | Precision | F1 | ROC AUC |
+|---|---|---|---|---|---|
+| Flood | Gradient boosting | 0.82 | 0.87 | 0.84 | 0.94 |
+| Cyclone | Gradient boosting | 0.69 | 0.80 | 0.74 | 0.92 |
+| Landslide | Gradient boosting | 0.65 | 0.78 | 0.71 | 0.92 |
+| Heatwave | Gradient boosting | 0.82 | 0.88 | 0.85 | 0.95 |
+| Wildfire | Gradient boosting | 0.66 | 0.77 | 0.71 | 0.94 |
+| Earthquake | Rules | – | – | – | – |
+
+**These numbers do not measure forecasting skill.** They show how well each model recovers the synthetic rules in `backend/data_generator.py`. Each uses 1,200 test rows from sites kept out of training, at a 0.5 threshold. At that threshold the landslide model misses about a third of severe cases, even on synthetic data.
+
+Earthquakes cannot be predicted. That score combines a seismic-zone baseline with events that have already happened.
+
+## Run it locally
 
 You need Python 3.11 or later. These commands use PowerShell, from the project folder:
 
 ```powershell
-py -V:3.14 -m venv venv
+py -m venv venv
 .\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\venv\Scripts\python.exe -m backend.ml_model
 .\venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000
 ```
 
-Open <http://127.0.0.1:8000>. The API reference is at `/docs`.
+Open <http://127.0.0.1:8000>. The API reference is at `/docs`. The first start trains the models, which takes under a minute on a typical laptop.
 
-To let field officials confirm alerts, set a code of at least 8 characters before starting the server. Without it, only citizen reports are accepted.
+### Settings
 
-```powershell
-$env:MHEWS_OFFICIAL_CODE = "choose-your-own-code"
-```
+All are optional environment variables.
+
+| Name | Purpose |
+|---|---|
+| `MHEWS_OFFICIAL_CODE` | Code for field officials, at least 8 characters. Without it, only citizen reports are accepted |
+| `MHEWS_CORS_ORIGINS` | Other websites allowed to call the API, separated by commas. The dashboard itself needs none |
+| `MHEWS_TRAIN_WORKERS` | Models to train at once. Use 1 on small servers |
 
 ## Test it
 
@@ -31,75 +143,38 @@ $env:MHEWS_OFFICIAL_CODE = "choose-your-own-code"
 
 Tests use fake API responses and a temporary database, so they need no network and leave your data alone.
 
-## Where the data comes from
+## Deploy to Render
 
-| Data | Source |
-|---|---|
-| Weather and modelled soil moisture | Live, Open-Meteo |
-| Recent earthquakes | Live, USGS |
-| Basin saturation and slope pore pressure | **Simulated.** No physical sensors exist. |
-| Terrain, coast, vegetation and seismic zone | Curated approximations |
-| Monthly temperature normals | Open-Meteo archive, 2021–2025 means |
-| Historical replays | Open-Meteo archive, saved in `backend/data/replays.json` |
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint** and select the repository. Render reads `render.yaml`.
+3. Copy the generated `MHEWS_OFFICIAL_CODE` from the service's environment settings.
 
-If an API fails, the app uses its last saved response, then bundled sample data. Every value carries a tag showing which one it is. `GET /api/metadata` lists the sources and tags.
+The models are trained during the build. If they are missing, unreadable or out of date at startup, the app trains them again before it accepts traffic. Render checks `/api/ready`, which does not depend on outside feeds.
 
-## How scores work
-
-- **Flood, cyclone, landslide, heatwave and wildfire** scores are calibrated probabilities from gradient-boosted models, scaled to 0–100.
-- **Earthquake** scores follow rules: a baseline for the seismic zone, plus the effect of events that have already happened. They predict nothing.
-- **Composite** is `max + 0.15 × second × (100 − max) / 100`, so one severe hazard is never averaged away.
-
-| Score | Tier |
-|---|---|
-| 0–29 | Green, Normal |
-| 30–49 | Yellow, Watch |
-| 50–74 | Orange, Alert |
-| 75–100 | Red, Take action |
-
-**The models are trained on synthetic data.** Their metrics show how well they recover the rules in `backend/data_generator.py`, not how well they forecast real disasters. Real use would need labelled historical events and expert validation.
-
-Data is split by site before anything is fitted, so no preprocessing step sees test rows.
-
-## Historical replay
-
-| Event | Ends (IST) | Zone that climbs from Green to Red |
-|---|---|---|
-| Cyclone Fani | 3 May 2019, 09:30 | Puri |
-| Uttarakhand floods and landslides | 17 June 2013, 10:30 | Dehradun |
-| North India heatwave | 24 May 2024, 14:30 | Varanasi |
-
-Scores are not adjusted, so other zones may start above Green or dip overnight. The weather is modelled, not measured at stations. The archive has no storm energy (CAPE), so the heatwave model uses its training median. A replay is not proof of forecasting skill.
-
-## Reports and alerts
-
-- **Alerts** start at a hazard score of 30: Watch, Alert, then Take action.
-- **Confirmed by field report** needs an official report for the same zone and hazard, from the last 24 hours and within 100 km of the zone. Citizen reports are counted but never confirm.
-- **Unverified alerts are never hidden or lowered.** An official report also creates a Watch when the models show nothing.
-- **Offline reports** wait in the browser and send themselves when the server is reachable. The page must already be open. The official code is never saved, so it may need entering again.
-- **SMS text is a preview.** Nothing is sent. The Hindi, Tamil, Bengali and Assamese text has not been reviewed by fluent speakers.
+**On the free plan, reports and photos are lost** whenever the service restarts, redeploys or sleeps, because the disk is temporary. The first visit after 15 idle minutes takes about a minute. To keep reports, use a paid plan with a persistent disk or an external database.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/zones?hazard=all` | Zones ranked by risk |
+| `GET /api/zones?hazard=all` | Zones ranked by risk, with alerts |
 | `GET /api/zones/{zone_id}/forecast` | Next 24 hours for one zone |
-| `GET /api/earthquakes/live` | Recent earthquakes |
 | `POST /api/simulate` | Recalculate risk for a scenario |
-| `GET /api/model/metrics` | Model metrics and feature importances |
+| `GET /api/earthquakes/live` | Recent earthquakes |
 | `GET /api/replays`, `GET /api/replays/{id}` | Past events, with 25 hourly frames each |
-| `POST /api/reports`, `GET /api/reports` | Citizen and field official reports |
-| `GET /api/metadata`, `GET /api/health` | Sources and status |
+| `POST /api/reports`, `GET /api/reports` | Citizen and official reports |
+| `GET /api/model/metrics` | Model metrics and feature importances |
+| `GET /api/metadata`, `GET /api/health`, `GET /api/ready` | Sources, feed status and startup check |
 
-## Before public use
+## Before any real use
 
-- Replace the map tiles (`MAP_TILE_URL` in `backend/config.py`). OpenStreetMap's borders differ from the Survey of India's.
+- Train on labelled historical events and have experts validate the results.
+- Have fluent speakers review the translations in `backend/data/messages.json`.
+- Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
+- Strip photo metadata on the server. The form removes it, but photos sent straight to the API keep it.
+- Replace the map tiles. OpenStreetMap's borders differ from the Survey of India's.
 - Check Open-Meteo's terms. Its free tier is for non-commercial use.
-- Replace the shared official code with individual sign-in, and add rate limits and moderation to reports.
-- Have fluent speakers review every translation in `backend/data/messages.json`.
-- Strip photo metadata on the server. The report form removes it, but photos sent straight to the API keep it.
 
-To rebuild the temperature normals, run `.\venv\Scripts\python.exe -m scripts.build_normals`. It takes about six minutes because it stays within the archive's request limits.
+Replay scores are not adjusted, so some zones start above Green or dip overnight. The archive has no storm energy (CAPE), so the heatwave model uses its training median.
 
-To download the replay weather again, run `.\venv\Scripts\python.exe -m scripts.build_replays`.
+To rebuild the saved data, run `scripts.build_normals` (about six minutes) or `scripts.build_replays` with `python -m`.
