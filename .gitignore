@@ -1,0 +1,16 @@
+# Python
+venv/
+__pycache__/
+*.pkl
+
+# Environment / secrets
+.env
+
+# Databases
+*.db
+
+# User uploads
+backend/uploads/*
+
+# macOS
+.DS_Store
