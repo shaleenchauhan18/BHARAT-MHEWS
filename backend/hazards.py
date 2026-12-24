@@ -2,7 +2,7 @@ import math
 from datetime import datetime
 from typing import Any
 
-from backend import config, ml_model
+from backend import config, flood_model, ml_model
 from backend.data_sources import (
     HOUR,
     IST,
@@ -223,7 +223,9 @@ def score_conditions(
             hazard, [{name: row[name] for name in names} for row in conditions]
         )
         for hazard, names in FEATURES.items()
+        if hazard != "flood"
     }
+    columns["flood"] = flood_model.flood_scores(conditions)
     columns["earthquake"] = earthquake_scores
     return [
         {hazard: columns[hazard][position] for hazard in HAZARDS}

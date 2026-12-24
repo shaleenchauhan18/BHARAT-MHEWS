@@ -137,7 +137,7 @@ const metricsSection = (metrics) => {
           : [HAZARDS[hazard], "Rules", "–", "–", "–"]),
       [1, 2, 3, 4],
     ),
-    note(metrics.caveat),
+    note(`${metrics.caveat} In that test the flood model reached Watch for ${metrics.flood_test.methods.new.levels.watch.floods_caught} of ${metrics.flood_test.test_floods} floods.`),
   );
 };
 

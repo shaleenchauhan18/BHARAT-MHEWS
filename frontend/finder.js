@@ -63,6 +63,7 @@ export const createFinder = ({ zones, getFeed, onOpen, outdoors }) => {
         el("p", { textContent: zone.raised ? raisedBy(zone, alerts) : `${MEANING[tier]}${tier === "green" ? "" : ` The main concern is ${HAZARDS[zone.dominant_hazard].toLowerCase()}.`}` }),
         ...(alerts.length ? [el("p", { class: "do" }, el("strong", { textContent: "What to do: " }), alerts[0].advice)] : []),
         next,
+        ...(tier === "green" ? [el("p", { class: "note" }, "Normal does not mean safe. In a test, our flood scores missed more than half of real floods. ", el("a", { href: "#data", textContent: "See the test" }))] : []),
         ...outdoors.summary(zone.id),
         ...(distance > FAR_KM ? [el("p", { class: "note", textContent: `${zone.name} is the nearest place we watch, but it is ${distance} km from you. This may not match your area.` })] : []),
         more,

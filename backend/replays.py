@@ -29,13 +29,13 @@ SCENARIOS = {
             end_time=datetime(2019, 5, 3, 9, 30, tzinfo=IST),
         ),
         ReplayScenario(
-            id="uttarakhand-monsoon-2013",
-            title="Uttarakhand floods and landslides 2013",
-            summary="Extreme early monsoon rain during the Kedarnath disaster, 16–17 June 2013.",
-            hazard="flood",
-            lead_zone_id="dehradun",
-            zone_ids=["dehradun", "joshimath", "shimla"],
-            end_time=datetime(2013, 6, 17, 10, 30, tzinfo=IST),
+            id="uttarakhand-rain-2021",
+            title="Uttarakhand floods and landslides 2021",
+            summary="Extreme rain across Uttarakhand, 17–19 October 2021.",
+            hazard="landslide",
+            lead_zone_id="joshimath",
+            zone_ids=["joshimath", "dehradun", "shimla"],
+            end_time=datetime(2021, 10, 19, 2, 30, tzinfo=IST),
         ),
         ReplayScenario(
             id="north-india-heatwave-2024",
@@ -54,7 +54,7 @@ LIMITS = [
     "The archive has no storm energy (CAPE), so the heatwave model uses its training median.",
     "Temperatures are compared with 2021–2025 normals, not the normals of that time.",
     "Earthquake scores show only the seismic-zone baseline.",
-    "The models are trained on synthetic data. This replay is not proof of forecasting skill.",
+    "Only the flood model is trained on real events. This replay is not proof of forecasting skill.",
 ]
 
 

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime
 
-from backend import config, database, ml_model, outdoors, replays, services
+from backend import config, database, flood_model, ml_model, outdoors, replays, services
 from backend.data_sources import FEED_METADATA, get_earthquakes, get_weather
 from backend.schemas import (
     AlertSeen,
@@ -181,11 +181,16 @@ def model_metrics() -> dict[str, Any]:
     bundle = ml_model.get_bundle()
     return {
         "trained_at": bundle["trained_at"],
-        "training_data": "synthetic",
+        "training_data": {"flood": "recorded_floods", "other_hazards": "synthetic"},
         "caveat": config.MODEL_CAVEAT,
         "decision_threshold": 0.5,
+        "flood_test": flood_model.load_model()["test"],
         "hazards": {
-            **{name: {"method": "ml", **values} for name, values in bundle["metrics"].items()},
+            **{
+                name: {"method": "ml", "tested_on": "synthetic", **values}
+                for name, values in bundle["metrics"].items()
+            },
+            "flood": {"method": "ml", **flood_model.flood_metrics()},
             "earthquake": {
                 "method": "rule_based",
                 "note": "Seismic-zone baseline plus observed events. No prediction and no ML metrics.",

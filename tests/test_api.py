@@ -137,6 +137,17 @@ def test_metrics_state_their_limits(client):
     ) - {"earthquake"}
 
 
+def test_flood_metrics_come_from_recorded_floods(client):
+    metrics = client.get("/api/model/metrics").json()
+    test, flood = metrics["flood_test"], metrics["hazards"]["flood"]
+    watch = test["methods"]["new"]["levels"]["watch"]
+    assert flood["tested_on"] == "recorded_floods"
+    assert flood["recall"] == round(watch["floods_caught"] / test["test_floods"], 4)
+    assert flood["roc_auc"] == test["methods"]["new"]["auc"]
+    others = [item for name, item in metrics["hazards"].items() if name not in ("flood", "earthquake")]
+    assert {item["tested_on"] for item in others} == {"synthetic"}
+
+
 def test_metadata_separates_live_and_simulated_feeds(client):
     kinds = {feed["type"] for feed in client.get("/api/metadata").json()["data_feeds"]}
     assert kinds == {"live_open_api", "simulated_ground_sensor", "static_reference"}

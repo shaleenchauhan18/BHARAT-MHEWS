@@ -14,3 +14,6 @@ backend/uploads/*
 
 # macOS
 .DS_Store
+
+# Downloaded data for model tests
+data-cache/

@@ -149,13 +149,22 @@
           <tr><td>Local rain readings</td><td>Sent by visitors. Only readings from officials can raise an alert</td></tr>
           <tr><td>Past disasters</td><td>Real archive weather, scored by today's models</td></tr>
           <tr><td>River and slope sensors</td><td>Simulated. No physical sensors exist</td></tr>
-          <tr><td>Training data</td><td>Synthetic. No real disaster records were used</td></tr>
+          <tr><td>Flood model</td><td>Trained on recorded floods from 2018 to 2021</td></tr>
+          <tr><td>Other hazard models</td><td>Trained on synthetic data, not real disasters</td></tr>
         </tbody></table></div>
         <p class="note" id="feeds"></p>
       </section>
 
       <section>
-        <h3>How well the models do</h3>
+        <h3>Tested on real floods</h3>
+        <p id="flood-test-summary"></p>
+        <div class="scroll"><table id="flood-test"></table></div>
+        <p id="flood-test-meaning"></p>
+        <p class="note">Flood records: <a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory</a>, IIT Delhi (CC BY-NC 4.0). Many records are small local floods, some real floods are missing from the list, and the weather is an estimate for one point in each district. The other five hazards have not been tested on real events.</p>
+      </section>
+
+      <section>
+        <h3>All model figures</h3>
         <p id="metrics-note"></p>
         <div class="scroll"><table>
           <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>

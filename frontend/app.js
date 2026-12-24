@@ -282,11 +282,24 @@ const loadEarthquakes = async () => {
   }
 };
 
+const renderFloodTest = (test) => {
+  const row = (tag, ...cells) => el("tr", {}, ...cells.map((textContent) => el(tag, { textContent })));
+  const watch = (method) => test.methods[method].levels.watch;
+  const figures = (name, method) => row("td", name, `${watch(method).floods_caught} of ${test.test_floods}`, `${(watch(method).quiet_days_flagged_share * 100).toFixed(1)}%`);
+  byId("flood-test-summary").textContent = `The flood model learned from ${test.training_floods} recorded floods from 2018 to 2021. We then tested it on ${test.test_floods} floods from 2022 and 2023 that it had never seen. Each method was set to raise about the same number of false alarms.`;
+  byId("flood-test").replaceChildren(
+    el("thead", {}, row("th", "Method", "Floods caught", "Quiet days flagged")),
+    el("tbody", {}, figures("Flood model on this site", "new"), figures("Our first model, trained on synthetic data", "old"), figures("Rain in 24 hours, nothing else", "rain")),
+  );
+  byId("flood-test-meaning").textContent = "The new model is clearly better than our first one, and about as good as watching rain alone. It still misses more than half of recorded floods, so Normal does not mean safe.";
+};
+
 const loadMetrics = async () => {
   try {
     const metrics = await api.metrics();
     state.metrics = metrics;
     byId("metrics-note").textContent = metrics.caveat;
+    renderFloodTest(metrics.flood_test);
     byId("metrics").replaceChildren(
       ...Object.entries(metrics.hazards).map(([hazard, values]) =>
         values.method === "ml"

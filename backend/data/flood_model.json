@@ -1,0 +1,145 @@
+{
+ "features": [
+  "rain_24h_mm",
+  "rain_72h_mm",
+  "basin_saturation",
+  "drainage_proximity"
+ ],
+ "weights": [
+  0.361235,
+  0.0,
+  3.989053,
+  0.274675
+ ],
+ "intercept": -8.071804,
+ "medians": [
+  1.7,
+  4.8,
+  0.3384,
+  0.65
+ ],
+ "score_points": {
+  "predictor": [
+   -8.0718,
+   -4.22777,
+   -3.80084,
+   -3.32709,
+   -1.64285
+  ],
+  "score": [
+   0.0,
+   30.0,
+   50.0,
+   75.0,
+   100.0
+  ]
+ },
+ "trained_at": "2026-12-24T17:41:27.362076+00:00",
+ "test": {
+  "training_period": [
+   "2018-01-01",
+   "2021-12-31"
+  ],
+  "test_period": [
+   "2022-01-01",
+   "2023-12-31"
+  ],
+  "training_floods": 126,
+  "test_floods": 72,
+  "test_quiet_days": 16541,
+  "methods": {
+   "new": {
+    "auc": 0.878,
+    "levels": {
+     "watch": {
+      "floods_caught": 34,
+      "quiet_days_flagged_share": 0.0203,
+      "limit": -4.228
+     },
+     "alert": {
+      "floods_caught": 17,
+      "quiet_days_flagged_share": 0.0059,
+      "limit": -3.801
+     },
+     "action": {
+      "floods_caught": 3,
+      "quiet_days_flagged_share": 0.0019,
+      "limit": -3.327
+     }
+    }
+   },
+   "old": {
+    "auc": 0.796,
+    "levels": {
+     "watch": {
+      "floods_caught": 25,
+      "quiet_days_flagged_share": 0.0195,
+      "limit": 0.116
+     },
+     "alert": {
+      "floods_caught": 11,
+      "quiet_days_flagged_share": 0.0054,
+      "limit": 0.362
+     },
+     "action": {
+      "floods_caught": 3,
+      "quiet_days_flagged_share": 0.0022,
+      "limit": 0.786
+     }
+    }
+   },
+   "rain": {
+    "auc": 0.869,
+    "levels": {
+     "watch": {
+      "floods_caught": 32,
+      "quiet_days_flagged_share": 0.0224,
+      "limit": 42.4
+     },
+     "alert": {
+      "floods_caught": 12,
+      "quiet_days_flagged_share": 0.0047,
+      "limit": 72.66
+     },
+     "action": {
+      "floods_caught": 3,
+      "quiet_days_flagged_share": 0.0017,
+      "limit": 103.944
+     }
+    }
+   }
+  },
+  "old_model_at_original_levels": {
+   "watch": {
+    "floods_caught": 12,
+    "quiet_days_flagged_share": 0.0063
+   },
+   "alert": {
+    "floods_caught": 9,
+    "quiet_days_flagged_share": 0.0042
+   },
+   "action": {
+    "floods_caught": 3,
+    "quiet_days_flagged_share": 0.0025
+   }
+  },
+  "difference_95_percent_range": {
+   "auc_new_minus_old": [
+    0.05,
+    0.113
+   ],
+   "auc_new_minus_rain": [
+    -0.009,
+    0.026
+   ],
+   "watch_new_minus_old": [
+    0.056,
+    0.208
+   ],
+   "watch_new_minus_rain": [
+    -0.042,
+    0.098
+   ]
+  }
+ }
+}

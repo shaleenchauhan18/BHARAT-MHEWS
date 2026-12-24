@@ -8,6 +8,7 @@ DB_PATH = BACKEND / "mhews.db"
 MODEL_PATH = BACKEND / "models" / "hazard_models.pkl"
 NORMALS_PATH = BACKEND / "data" / "normals.json"
 UPLOADS_PATH = BACKEND / "uploads"
+FLOOD_MODEL_PATH = BACKEND / "data" / "flood_model.json"
 REPLAYS_PATH = BACKEND / "data" / "replays.json"
 MESSAGES_PATH = BACKEND / "data" / "messages.json"
 
@@ -69,6 +70,7 @@ DISCLAIMER = (
     "Follow IMD, NCS, INCOIS, CWC and NDMA for official alerts."
 )
 MODEL_CAVEAT = (
-    "Models are trained on synthetic data. These metrics show how well each model "
-    "recovers the synthetic rule, not real-world forecasting skill."
+    "The flood model is trained and tested on recorded floods. The other models use synthetic "
+    "data, so their figures show how well they recover invented rules, not real-world skill. "
+    "Do not compare the two."
 )

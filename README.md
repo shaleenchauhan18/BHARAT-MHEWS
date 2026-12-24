@@ -16,7 +16,7 @@ Each page answers one question:
 |---|---|
 | **Right now** | Is my area at risk, and what should I do? |
 | **Working outside** | Which hours are too hot or stormy for farm, building or delivery work? |
-| **Past disasters** | How did the scores change before Cyclone Fani (2019), the Uttarakhand disaster (2013) and the North India heatwave (2024)? |
+| **Past disasters** | How did the scores change before Cyclone Fani (2019), the Uttarakhand disaster (2021) and the North India heatwave (2024)? |
 | **What if?** | Which places would a cyclone, extreme rain, severe heat or an earthquake hit hardest? |
 | **About** | What is real, what is simulated, and how good are the models? |
 
@@ -51,7 +51,8 @@ CAP status is always `Test` or `Exercise`, never `Actual`. The fields follow CAP
 | Map outline | **Reference**, public domain | Natural Earth |
 | Terrain, coast, vegetation, seismic zone | **Reference**, hand-curated approximations | This project |
 | Basin saturation, slope pore pressure | **Simulated.** No physical sensors exist | This project |
-| Model training data | **Synthetic.** No real disaster records were used | This project |
+| Flood training data | **Real**, 126 recorded floods | India Flood Inventory, IIT Delhi |
+| Other training data | **Synthetic**, not real disasters | This project |
 
 If a live feed fails, the app uses its last saved response, then bundled sample data. Every value is tagged with its source.
 
@@ -64,10 +65,11 @@ flowchart LR
         US[USGS earthquakes]
         AR[Saved archive weather]
         SY[Synthetic training data]
+        IF[Recorded floods 2018 to 2021]
     end
     subgraph Backend["FastAPI backend"]
         FD[Feeds with cache and fallback]
-        ML[Five calibrated models]
+        ML[Flood model and four synthetic-data models]
         EQ[Earthquake rules]
         RK[Risk scores and tiers]
         AL[Alerts and SMS text]
@@ -84,8 +86,9 @@ flowchart LR
     FD -->|zone conditions| ML
     FD -->|magnitude and distance| EQ
     AR -->|replay hours| ML
-    SY -->|trains| ML
-    ML -->|probabilities| RK
+    SY -->|trains four models| ML
+    IF -->|trains flood model| ML
+    ML -->|hazard scores| RK
     EQ -->|shaking score| RK
     RK -->|scores of 30 or more| AL
     DB -->|field reports| AL
@@ -123,16 +126,38 @@ Lightning and working heat sit beside the six hazard scores and do not change th
 
 ## Model metrics
 
-| Hazard | Method | Recall | Precision | F1 | ROC AUC |
-|---|---|---|---|---|---|
-| Flood | Gradient boosting | 0.82 | 0.87 | 0.84 | 0.94 |
-| Cyclone | Gradient boosting | 0.69 | 0.80 | 0.74 | 0.92 |
-| Landslide | Gradient boosting | 0.65 | 0.78 | 0.71 | 0.92 |
-| Heatwave | Gradient boosting | 0.82 | 0.88 | 0.85 | 0.95 |
-| Wildfire | Gradient boosting | 0.66 | 0.77 | 0.71 | 0.94 |
-| Earthquake | Rules | – | – | – | – |
+| Hazard | Method | Tested on | Recall | Precision | F1 | ROC AUC |
+|---|---|---|---|---|---|---|
+| **Flood** | Logistic regression | **72 recorded floods** | 0.47 | 0.09 | 0.15 | 0.88 |
+| Cyclone | Gradient boosting | Synthetic data | 0.69 | 0.80 | 0.74 | 0.92 |
+| Landslide | Gradient boosting | Synthetic data | 0.65 | 0.78 | 0.71 | 0.92 |
+| Heatwave | Gradient boosting | Synthetic data | 0.82 | 0.88 | 0.85 | 0.95 |
+| Wildfire | Gradient boosting | Synthetic data | 0.66 | 0.77 | 0.71 | 0.94 |
+| Earthquake | Rules | – | – | – | – | – |
 
-**These numbers do not measure forecasting skill.** They show how well each model recovers the synthetic rules in `backend/data_generator.py`. Each uses 1,200 test rows from sites kept out of training, at a 0.5 threshold. At that threshold the landslide model misses about a third of severe cases, even on synthetic data.
+**Do not compare flood with the others.** The synthetic figures only show how well a model recovers the invented rules in `backend/data_generator.py`. Flood looks worst because it is the only one tested on reality. Its precision compares floods caught with quiet days wrongly flagged.
+
+### How the flood model was tested
+
+It was trained on 126 floods from 2018–2021 and tested once on 72 floods from 2022–2023, using the [India Flood Inventory](https://doi.org/10.5281/zenodo.4742142) (IIT Delhi, CC BY-NC 4.0) and Open-Meteo archive weather. Alarm levels were set on quiet training days, so each method raises a similar number of false alarms.
+
+| Method | Caught at Watch | Quiet days flagged | ROC AUC |
+|---|---|---|---|
+| **New flood model** | 34 of 72 | 2.0% | 0.88 |
+| First model, trained on synthetic data | 25 of 72 | 2.0% | 0.80 |
+| Rain in 24 hours, nothing else | 32 of 72 | 2.2% | 0.87 |
+
+- **Better than the first model.** The gain in AUC is 0.05–0.11 (95% range).
+- **Not proven better than rain alone.** The difference is −0.01 to 0.03, which could be chance.
+- **It still misses more than half of recorded floods.** Six other designs, including gradient boosting, gave similar results on the training years. One caught a few more floods at the strictest level, but not at the others. This suggests the weather data is the limit, so the simplest design was kept.
+
+How a flood was counted:
+
+- It is caught if the score reached the level between the day before the record and its end.
+- Records longer than 3 days are left out because their dates are too vague. This removes some major disasters.
+- Records depend on reporting, so some false alarms may be floods nobody recorded.
+
+Run `python -m scripts.train_floods` to repeat the training and test. The first run takes about eight minutes because it stays within the archive's request limits. `python -m scripts.evaluate_floods` tests the first model on all six years, where it caught 32 of 198.
 
 Earthquakes cannot be predicted. That score combines a seismic-zone baseline with events that have already happened.
 
@@ -194,7 +219,8 @@ The models are trained during the build. If they are missing, unreadable or out 
 
 ## Before any real use
 
-- Train on labelled historical events and have experts validate the results.
+- Train the other hazards on real events, and have experts validate every model.
+- Check licences. The flood records are for non-commercial use only.
 - Have occupational health and weather experts check the heat and lightning rules.
 - Have fluent speakers review the translations in `backend/data/messages.json`.
 - Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
