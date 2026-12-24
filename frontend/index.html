@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bharat-MHEWS risk monitor</title>
+  <link rel="icon" href="data:,">
+  <script>
+    try {
+      const saved = localStorage.getItem("mhews-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to dashboard</a>
+  <header class="masthead">
+    <div>
+      <h1>Bharat-MHEWS</h1>
+      <p>All-India multi-hazard risk monitor</p>
+    </div>
+    <div class="masthead-tools">
+      <div class="feeds" id="feeds" aria-live="polite">Loading feeds…</div>
+      <button type="button" id="theme-toggle">Dark mode</button>
+    </div>
+  </header>
+
+  <div class="sim-banner" id="sim-banner" role="status" hidden>
+    <strong>SIMULATED SCENARIO</strong>
+    <span>These scores are hypothetical, not current conditions.</span>
+    <button type="button" id="banner-reset">Reset to current conditions</button>
+  </div>
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <main id="main" class="layout">
+    <div class="column">
+      <section aria-labelledby="overview-title">
+        <h2 id="overview-title">National risk overview</h2>
+        <div class="cards" id="cards"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="map-title">
+        <div class="panel-head">
+          <h2 id="map-title">Risk map</h2>
+          <div class="pills" id="pills" role="group" aria-label="Filter by hazard"></div>
+        </div>
+        <div id="map" role="region" aria-label="Map of monitoring zones. The priority queue lists the same zones."></div>
+        <ul class="legend" id="legend"></ul>
+      </section>
+
+      <div class="pair">
+        <section class="panel" aria-labelledby="dominant-title">
+          <h2 id="dominant-title">Dominant hazards</h2>
+          <p class="note">Zones where each hazard scores highest</p>
+          <div class="chart"><canvas id="dominant-chart" role="img" aria-labelledby="dominant-title"></canvas></div>
+        </section>
+        <section class="panel" aria-labelledby="trajectory-title">
+          <div class="panel-head">
+            <h2 id="trajectory-title">24h risk trajectory</h2>
+            <label>Zone <select id="trajectory-zone"></select></label>
+          </div>
+          <p class="note" id="trajectory-note"></p>
+          <div class="chart"><canvas id="trajectory-chart" role="img" aria-labelledby="trajectory-title"></canvas></div>
+        </section>
+      </div>
+
+      <div class="pair">
+        <section class="panel" aria-labelledby="quakes-title">
+          <h2 id="quakes-title">Recent earthquakes</h2>
+          <p class="note" id="quakes-note"></p>
+          <ol class="quakes" id="quakes"></ol>
+        </section>
+        <section class="panel" aria-labelledby="metrics-title">
+          <h2 id="metrics-title">Model quality</h2>
+          <p class="note" id="metrics-note"></p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
+              <tbody id="metrics"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="column">
+      <section class="panel" aria-labelledby="simulator-title">
+        <h2 id="simulator-title">Scenario simulator</h2>
+        <p class="note">Move a slider to recalculate risk. Values you leave alone stay at current readings.</p>
+        <div class="presets" id="presets" role="group" aria-label="Scenario presets"></div>
+        <form id="simulator">
+          <label class="scope">Apply to <select id="scope"></select></label>
+          <div id="controls"></div>
+          <button type="reset" id="sim-reset">Reset scenario</button>
+        </form>
+        <ul class="assumptions" id="assumptions"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="queue-title">
+        <h2 id="queue-title">Response priority queue</h2>
+        <p class="note" id="queue-note"></p>
+        <ol class="queue" id="queue"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <p id="disclaimer">Decision-support demonstration, not an official warning service. Follow IMD, NCS, INCOIS, CWC and NDMA for official alerts.</p>
+    <p>Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes: <a href="https://earthquake.usgs.gov/">USGS</a>. Basin saturation and slope pore pressure are simulated sensors. Map borders follow OpenStreetMap and may differ from the Survey of India.</p>
+  </footer>
+
+  <dialog id="drawer" aria-labelledby="drawer-title">
+    <div class="drawer-head">
+      <div>
+        <h2 id="drawer-title"></h2>
+        <p class="note" id="drawer-place"></p>
+      </div>
+      <button type="button" id="drawer-close">Close</button>
+    </div>
+    <div id="drawer-body"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js" integrity="sha384-4W8gMhOYqk0FPg9sAMkb3g/P2fXtzbUyDUUgMlA1EEig8z/U/13EYUjErc1H382b" crossorigin="anonymous" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
