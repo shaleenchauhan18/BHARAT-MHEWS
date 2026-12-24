@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bharat-MHEWS risk monitor</title>
-  <link rel="icon" href="data:,">
+  <title>Bharat-MHEWS: check disaster risk in your area</title>
+  <meta name="description" content="A student demonstration that checks flood, cyclone, landslide, heat, earthquake and wildfire risk in 24 places in India. Not an official warning service.">
+  <meta name="theme-color" content="#18215a">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.json">
   <script>
     try {
       const saved = localStorage.getItem("mhews-theme");
@@ -14,27 +18,29 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Tamil:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wdth,wght@75..125,400..700&family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Tamil:wght@400;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
-    <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"/><path d="M12 7a5 5 0 0 1 5 5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 21.5A9.5 9.5 0 0 1 2.5 12"/><path d="M12 17a5 5 0 0 1-5-5"/></svg>Bharat-MHEWS</h1>
+    <h1 data-keep><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"/><path d="M12 7a5 5 0 0 1 5 5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 21.5A9.5 9.5 0 0 1 2.5 12"/><path d="M12 17a5 5 0 0 1-5-5"/></svg>Bharat-MHEWS</h1>
     <nav id="nav" aria-label="Main">
       <a href="#now">Right now</a>
       <a href="#outside">Working outside</a>
       <a href="#past">Past disasters</a>
       <a href="#whatif">What if?</a>
-      <a href="#data">About</a>
+      <a href="#about">About</a>
     </nav>
     <div class="bar-tools">
       <button type="button" class="quiet" id="sync-badge" aria-live="polite" hidden>Online</button>
-      <button type="button" class="icon" id="theme-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="half" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+      <button type="button" class="quiet" id="language" data-keep>हिन्दी</button>
       <button type="button" class="primary" id="report-open" disabled>Send a report</button>
     </div>
   </header>
   <div class="error" id="error" role="alert" hidden></div>
+
+  <div class="offline" id="offline" role="status" hidden></div>
 
   <main id="main">
     <div class="live" id="page-live">
@@ -90,14 +96,15 @@
     </div>
 
     <div class="data-page" id="page-outside" hidden>
-      <h2 id="outside-title">Loading…</h2>
-      <p class="intro">Heat and lightning, hour by hour, for farm, building and delivery work.</p>
+      <header class="page-head"><h2 id="outside-title">Loading…</h2>
+      <p class="intro">Heat and lightning, hour by hour, for farm, building and delivery work.</p></header>
       <div class="finder outside-picker">
         <label class="field" for="outside-area">Where are you working?</label>
         <select id="outside-area"></select>
       </div>
       <ol class="hours" id="outside-hours"></ol>
       <p class="note" id="outside-note" role="status"></p>
+      <div id="outside-share"></div>
 
       <section>
         <h3>Thunderstorms in the next 24 hours</h3>
@@ -132,8 +139,8 @@
     </div>
 
     <div class="data-page" id="page-data" hidden>
-      <h2>About the data</h2>
-      <p class="intro">What is real, what is simulated, and how far you can trust the scores.</p>
+      <header class="page-head"><h2>The data behind the scores</h2>
+      <p class="intro">What is real, what is simulated, and how far you can trust the scores.</p></header>
 
       <section>
         <h3>How a score works</h3>
@@ -178,11 +185,166 @@
         <ol class="quakes" id="quakes"></ol>
       </section>
     </div>
+    <div class="data-page" id="page-about" hidden>
+      <header class="page-head"><h2>A warning only helps if people can act on it</h2>
+      <p class="intro">Bharat-MHEWS is a BTech student project about getting disaster warnings to people in a form they can understand and use.</p></header>
+
+      <section>
+        <h3>Why it exists</h3>
+        <p>India already sends disaster alerts to phones across the country. The harder part is what happens next: a message can arrive in the wrong language, be too vague, or not say what to do. This project explores that last step.</p>
+        <p>Lightning is one example. It killed about 2,558 people in India in 2023, more than any other natural hazard in the <a href="https://www.downtoearth.org.in/natural-disasters/lightning-strikes-took-over-2500-lives-in-2023-ncrb-data">national crime records</a>.</p>
+      </section>
+
+      <section>
+        <h3>What you can do here</h3>
+        <ul class="points">
+          <li>Check the risk in 24 places, from Srinagar to Car Nicobar, and see what to do.</li>
+          <li>Find the hours that are too hot or stormy for outdoor work.</li>
+          <li>Replay three real disasters and see how the scores changed.</li>
+          <li>Try an imaginary cyclone, flood, heatwave or earthquake.</li>
+          <li>Report a hazard or a rain measurement, even without a connection.</li>
+          <li>Read, hear or share advice in Hindi or English.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>How it works</h3>
+        <ol class="steps">
+          <li><strong>Collect</strong> Live weather comes from Open-Meteo and earthquakes from USGS.</li>
+          <li><strong>Score</strong> Models rate flood, cyclone, landslide, heat and wildfire. Earthquakes follow fixed rules, because they cannot be predicted.</li>
+          <li><strong>Check</strong> Volunteers can add reports. Only a field official can confirm an alert.</li>
+          <li><strong>Explain</strong> The result becomes one plain level and one thing to do.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h3>What we learned from testing</h3>
+        <p>The first flood model scored well on invented data and badly on real floods. We trained it again on recorded floods and tested it on years it had never seen. It improved, but watching rainfall alone was nearly as good, and it still missed more than half of the floods.</p>
+        <p>That is why the site says that Normal does not mean safe. <a href="#data">See the full results and data sources</a></p>
+      </section>
+
+      <section>
+        <h3>What it is not</h3>
+        <p>It is not run by, or connected to, any government body. It sends no messages and cannot call for help. For real warnings, use <a href="https://sachet.ndma.gov.in/">SACHET</a> and the <a href="https://mausam.imd.gov.in/">India Meteorological Department</a>.</p>
+      </section>
+
+      <section>
+        <h3>Credits</h3>
+        <ul class="points">
+          <li>Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0)</li>
+          <li>Earthquakes: <a href="https://earthquake.usgs.gov/">US Geological Survey</a></li>
+          <li>Flood records: <a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory, IIT Delhi</a> (CC BY-NC 4.0)</li>
+          <li>Lightning advice: <a href="https://mausam.imd.gov.in/ahmedabad/docs/thunderstorm-en.pdf">India Meteorological Department</a></li>
+          <li>Main map: <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Report map: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></li>
+          <li>Type: Anek by <a href="https://ektype.in/">Ek Type</a>. Software: Leaflet, Chart.js, FastAPI and scikit-learn</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="data-page" id="page-terms" hidden>
+      <header class="page-head"><h2>Terms and conditions</h2>
+      <p class="intro">By using this site, you agree to these terms. If you do not agree, please do not use it.</p></header>
+
+      <section class="key-point">
+        <p><strong>Do not rely on this site for safety decisions.</strong> It is a student demonstration. It can be wrong, late or offline, and a Normal level does not mean an area is safe.</p>
+      </section>
+
+      <section>
+        <h3>What this site is</h3>
+        <p>Bharat-MHEWS is a free, non-commercial student project for learning and demonstration. It is not an official warning service and is not connected to NDMA, IMD or any other government body.</p>
+      </section>
+      <section>
+        <h3>Emergencies and real warnings</h3>
+        <p>In an emergency, call <a href="tel:112">112</a>. Reports sent here do not reach emergency services. Always follow official warnings and local authorities, even when this site shows something different.</p>
+      </section>
+      <section>
+        <h3>Accuracy</h3>
+        <p>Scores come from models and public data that can contain errors. Most models were trained on synthetic data, and river and slope sensors are simulated. Safety advice is general information. It is not medical, engineering or other professional advice.</p>
+      </section>
+      <section>
+        <h3>What you send</h3>
+        <p>You are responsible for your reports and photos. Send only what you believe is true and have the right to share. Do not include anyone's private details.</p>
+        <p>By sending a report, you allow this project to store it, show its text and approximate location publicly, and use it to run and improve the project. Reports can be removed at any time.</p>
+      </section>
+      <section>
+        <h3>What you must not do</h3>
+        <ul class="points">
+          <li>Send false or misleading reports, or present this site's content as an official warning.</li>
+          <li>Pretend to be a field official or use an official code that was not given to you.</li>
+          <li>Upload anything unlawful, abusive or harmful.</li>
+          <li>Try to damage, overload or break into the site.</li>
+        </ul>
+        <p>Spreading a false disaster warning can cause panic and may be against the law.</p>
+      </section>
+      <section>
+        <h3>Sharing</h3>
+        <p>Shared messages are marked as a demo. Keep that label, and do not forward them as real alerts.</p>
+      </section>
+      <section>
+        <h3>Data and licences</h3>
+        <p>Weather, earthquake, flood, map and font data belong to their owners and have their own licences, listed on the <a href="#about">About page</a>. The flood records are for non-commercial use only.</p>
+      </section>
+      <section>
+        <h3>No guarantee</h3>
+        <p>The site is provided as it is, without any promise that it will be accurate, available or suitable for a purpose. As far as the law allows, the people who made it are not responsible for loss or harm that comes from using it or relying on it.</p>
+      </section>
+      <section>
+        <h3>Changes and law</h3>
+        <p>The site and these terms may change or stop at any time. The date below shows the latest version. These terms follow the laws of India. If the Hindi and English versions differ, the English version applies.</p>
+      </section>
+      <p class="note">Last updated: 24 December 2026</p>
+    </div>
+
+    <div class="data-page" id="page-privacy" hidden>
+      <header class="page-head"><h2>Privacy</h2>
+      <p class="intro">You can use this site without an account. It has no adverts, no tracking and no cookies of its own.</p></header>
+
+      <section>
+        <h3>Your location</h3>
+        <p>If you choose "Use my location", your browser finds the nearest place on your own device. That location is sent to us only if you send a report or a rain reading.</p>
+      </section>
+      <section>
+        <h3>When you send a report</h3>
+        <ul class="points">
+          <li>We store the hazard, text, severity, time, exact pin location and any photo.</li>
+          <li>Anyone can see the text, the time and a location rounded to about 1 km.</li>
+          <li>Photos are stored but not shown. The form shrinks them and removes hidden details such as where they were taken.</li>
+          <li>Rain readings are stored with their exact location. Only the total for a place is shown.</li>
+          <li>We do not ask for your name, phone number or email. Please do not write them in a report.</li>
+        </ul>
+        <p>There is no automatic way to delete a report you have sent, because it is not linked to you.</p>
+      </section>
+      <section>
+        <h3>What stays on your device</h3>
+        <p>Your browser keeps your language, colour theme, chosen place, unsent reports, and a copy of the site and latest scores for offline use. You can remove them by clearing this site's data in your browser.</p>
+      </section>
+      <section>
+        <h3>Other services</h3>
+        <p>Your browser also contacts these services, which can see your internet address:</p>
+        <ul class="points">
+          <li>Google Fonts, unpkg and jsDelivr, for fonts and software</li>
+          <li>OpenStreetMap, only when you open the report map</li>
+          <li>WhatsApp, only if you choose to share</li>
+        </ul>
+        <p>The computer that hosts this site may also keep short technical logs, such as internet addresses and the pages requested. On some devices, the Listen button uses an online voice service.</p>
+      </section>
+      <p class="note">Last updated: 24 December 2026</p>
+    </div>
   </main>
 
   <footer>
-    <p id="disclaimer"><strong>This is a demonstration, not an official warning service.</strong> For real alerts, follow <a href="https://sachet.ndma.gov.in/">SACHET</a> and IMD. In an emergency, call <a href="tel:112">112</a>.</p>
-    <p class="sources">Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes: <a href="https://earthquake.usgs.gov/">USGS</a>. Map: Natural Earth's India-perspective outline, not certified by the Survey of India.</p>
+    <div class="footer-main">
+      <p id="disclaimer"><strong>This is a demonstration, not an official warning service.</strong> For real alerts, follow <a href="https://sachet.ndma.gov.in/">SACHET</a> and IMD. In an emergency, call <a href="tel:112">112</a>.</p>
+      <div class="footer-links">
+        <a href="#about">About</a>
+        <a href="#data">Data and testing</a>
+        <a href="#terms">Terms and conditions</a>
+        <a href="#privacy">Privacy</a>
+        <button type="button" id="theme-toggle">Dark mode</button>
+        <button type="button" id="install" hidden>Install on this device</button>
+      </div>
+    </div>
+    <p class="sources">Weather by Open-Meteo. Earthquakes by USGS. Main map from Natural Earth's India-perspective outline, not certified by the Survey of India.</p>
   </footer>
 
   <dialog id="drawer" aria-labelledby="drawer-title">
@@ -230,7 +392,7 @@
       <p class="wide form-message" id="report-message" role="alert" hidden></p>
       <button type="button" class="wide" id="report-no-photo" hidden>Save without the photo</button>
       <button type="submit" class="wide primary" id="report-submit">Send report</button>
-      <p class="note wide">Reports are public, with the location rounded to about 1 km. Photos are stored but not shown.</p>
+      <p class="note wide">Reports are public, with the location rounded to about 1 km. Photos are stored but not shown. See <a href="#terms">Terms</a> and <a href="#privacy">Privacy</a>.</p>
     </form>
   </dialog>
 

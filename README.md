@@ -18,9 +18,11 @@ Each page answers one question:
 | **Working outside** | Which hours are too hot or stormy for farm, building or delivery work? |
 | **Past disasters** | How did the scores change before Cyclone Fani (2019), the Uttarakhand disaster (2021) and the North India heatwave (2024)? |
 | **What if?** | Which places would a cyclone, extreme rain, severe heat or an earthquake hit hardest? |
-| **About** | What is real, what is simulated, and how good are the models? |
+| **About** | Why this exists, how it works and what testing showed. Links to data, terms and privacy |
 
 Selecting a place shows its alerts with advice, an SMS preview in English, Hindi, Tamil, Bengali and Assamese, its scores and the next 24 hours.
+
+The whole site is in English and Hindi. Advice can be read aloud or shared on WhatsApp, always marked as a demo. It can be installed on a phone and opens without a connection.
 
 Anyone can report a hazard or a rain measurement, even while offline. A one- or two-page situation report prints for India or one state.
 
@@ -124,6 +126,12 @@ An alert counts as confirmed only when an official reports the same hazard and z
 
 Lightning and working heat sit beside the six hazard scores and do not change them.
 
+## Offline use and Hindi
+
+**Offline:** a service worker (`frontend/sw.js`) keeps the pages and the latest scores. The network always comes first. Saved scores show the time they were saved, and scores over 6 hours old are not shown. Offline use needs HTTPS or localhost.
+
+**Hindi:** each English sentence is the key to its translation in `frontend/hi.json`. `tests/test_translations.py` fails if any sentence on the site has no Hindi version. The Hindi is a draft and needs review by a fluent speaker.
+
 ## Model metrics
 
 | Hazard | Method | Tested on | Recall | Precision | F1 | ROC AUC |
@@ -222,7 +230,8 @@ The models are trained during the build. If they are missing, unreadable or out 
 - Train the other hazards on real events, and have experts validate every model.
 - Check licences. The flood records are for non-commercial use only.
 - Have occupational health and weather experts check the heat and lightning rules.
-- Have fluent speakers review the translations in `backend/data/messages.json`.
+- Have a lawyer review the terms and privacy pages.
+- Have fluent speakers review `frontend/hi.json` and the translations in `backend/data/messages.json`.
 - Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
 - Strip photo metadata on the server. The form removes it, but photos sent straight to the API keep it.
 - Use Survey of India boundaries. The main map uses Natural Earth's India-perspective outline, which is public domain but not certified. The report form uses OpenStreetMap, whose borders differ.

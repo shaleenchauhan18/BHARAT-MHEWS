@@ -1,30 +1,31 @@
+import { language, locale, t, tr } from "./i18n.js";
 export const HAZARDS = {
-  flood: "Flood",
-  cyclone: "Cyclone",
-  landslide: "Landslide",
-  heatwave: "Heatwave",
-  earthquake: "Earthquake",
-  wildfire: "Wildfire",
+  flood: t("Flood"),
+  cyclone: t("Cyclone"),
+  landslide: t("Landslide"),
+  heatwave: t("Heatwave"),
+  earthquake: t("Earthquake"),
+  wildfire: t("Wildfire"),
 };
 
 export const TIERS = {
-  green: { label: "Normal", range: "0–29" },
-  yellow: { label: "Watch", range: "30–49" },
-  orange: { label: "Alert", range: "50–74" },
-  red: { label: "Take action", range: "75–100" },
+  green: { label: t("Normal"), range: "0–29" },
+  yellow: { label: t("Watch"), range: "30–49" },
+  orange: { label: t("Alert"), range: "50–74" },
+  red: { label: t("Take action"), range: "75–100" },
 };
 
 export const SOURCES = {
-  live_api: "Live",
-  cached_api: "Cached",
-  static_reference: "Reference",
-  simulated_sensor: "Simulated sensor",
-  sample_fallback: "Sample",
-  scenario_override: "Scenario",
-  historical_archive: "Archive",
+  live_api: t("Live"),
+  cached_api: t("Cached"),
+  static_reference: t("Reference"),
+  simulated_sensor: t("Simulated sensor"),
+  sample_fallback: t("Sample"),
+  scenario_override: t("Scenario"),
+  historical_archive: t("Archive"),
 };
 
-export const SEVERITIES = { minor: "Minor", moderate: "Moderate", severe: "Severe", extreme: "Extreme" };
+export const SEVERITIES = { minor: t("Minor"), moderate: t("Moderate"), severe: t("Severe"), extreme: t("Extreme") };
 
 export const tierFor = (score) =>
   score >= 75 ? "red" : score >= 50 ? "orange" : score >= 30 ? "yellow" : "green";
@@ -50,7 +51,7 @@ export const el = (tag, options = {}, ...children) => {
 };
 
 export const formatTime = (value) =>
-  new Date(value).toLocaleString("en-IN", {
+  new Date(value).toLocaleString(locale, {
     timeZone: "Asia/Kolkata",
     day: "numeric",
     month: "short",
@@ -66,14 +67,25 @@ export class ApiError extends Error {
 }
 
 const errorMessage = async (response, path) => {
-  const fallback = `The server returned ${response.status} for ${path}`;
+  const fallback = tr`The server returned ${response.status} for ${path}`;
   const { detail } = await response.json().catch(() => ({}));
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((item) => `${item.loc?.at(-1) ?? "Value"}: ${item.msg}`).join(". ");
+  if (typeof detail === "string") return t(detail);
+  if (Array.isArray(detail)) return detail.map((item) => `${item.loc?.at(-1) ?? t("Value")}: ${item.msg}`).join(". ");
   return fallback;
 };
 
 const announceConnection = (reachable) => dispatchEvent(new CustomEvent("mhews-connection", { detail: reachable }));
+
+// Server text that people read. Everything else in an answer stays as it was sent.
+const READABLE = new Set(["name", "state", "region", "zone_name", "title", "summary", "note", "caveat", "disclaimer", "label", "advisory", "limits", "notes", "assumptions", "event", "headline", "urgency", "severity_label", "certainty", "status_label"]);
+
+const localise = (value, key) => {
+  if (key === "advice") return value[language];
+  if (typeof value === "string") return READABLE.has(key) ? t(value) : value;
+  if (Array.isArray(value)) return value.map((item) => localise(item, key));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, localise(item, name)]));
+  return value;
+};
 
 const request = async (path, options) => {
   let response;
@@ -83,10 +95,16 @@ const request = async (path, options) => {
     announceConnection(false);
     throw error;
   }
-  announceConnection(response.status < 500);
+  const savedAt = response.headers.get("x-saved-at");
+  announceConnection(!savedAt && response.status < 500);
   if (!response.ok) throw new ApiError(response.status, await errorMessage(response, path));
-  return response.json();
+  const answer = localise(await response.json());
+  return savedAt ? { ...answer, saved_at: savedAt } : answer;
 };
+
+// Saved scores older than this are not shown as a result.
+const OLDEST_USEFUL_HOURS = 6;
+export const isTooOld = ({ saved_at: savedAt }) => Boolean(savedAt) && Date.now() - new Date(savedAt) > OLDEST_USEFUL_HOURS * 3600000;
 
 export const api = {
   zones: (hazard) => request(`/api/zones?hazard=${encodeURIComponent(hazard)}`),

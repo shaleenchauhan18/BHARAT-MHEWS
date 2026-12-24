@@ -1,13 +1,14 @@
 import { HAZARDS, SEVERITIES, TIERS, el, formatTime, wholeScore } from "./api.js";
+import { t, tr } from "./i18n.js";
 
 const INDIA = [[6.6, 68], [37.3, 97.4]];
 
 const reportState = (report) => (report.queued ? "queued" : report.status === "confirmed" ? "confirmed" : "unverified");
 
 const REPORT_STATES = {
-  confirmed: "Confirmed by a field official",
-  unverified: "Unverified citizen report",
-  queued: "Waiting on this device, not sent yet",
+  confirmed: t("Confirmed by a field official"),
+  unverified: t("Unverified citizen report"),
+  queued: t("Waiting on this device, not sent yet"),
 };
 
 export const reportPin = (hazard, state) => {
@@ -24,11 +25,12 @@ const NAMES_FROM_ZOOM = 4;
 
 const drawLand = async (map) => {
   const response = await fetch("map-data.json");
-  if (!response.ok) throw new Error(`The server returned ${response.status} for the map outline`);
+  if (!response.ok) throw new Error(tr`The server returned ${response.status} for the map outline`);
   const land = await response.json();
   const renderer = L.svg({ padding: 0.6 });
-  for (const name of ["neighbours", "india", "states"]) {
-    L.geoJSON(land[name], { renderer, interactive: false, style: { className: `land-${name}`, weight: 1 }, attribution: "Natural Earth" }).addTo(map);
+  // The first two layers are wide, pale outlines that sit under the land and shade the sea near the coast.
+  for (const [name, shape] of [["shelf-far", "india"], ["shelf-near", "india"], ["neighbours", "neighbours"], ["india", "india"], ["states", "states"]]) {
+    L.geoJSON(land[shape], { renderer, interactive: false, style: { className: `land-${name}`, weight: 1 }, attribution: t("Natural Earth") }).addTo(map);
   }
 };
 
@@ -61,7 +63,7 @@ export const createMap = (onSelect) => {
     map.invalidateSize({ pan: false });
     if (!moved) fit();
   }).observe(container);
-  drawLand(map).catch(() => map.attributionControl.addAttribution("Map outline unavailable"));
+  drawLand(map).catch(() => map.attributionControl.addAttribution(t("Map outline unavailable")));
   const markers = new Map();
   const drawn = new Map();
   const reportLayer = L.layerGroup().addTo(map);
@@ -79,13 +81,13 @@ export const createMap = (onSelect) => {
       reportLayer.clearLayers();
       for (const report of reports) {
         const state = reportState(report);
-        const title = `${HAZARDS[report.hazard]} report, ${SEVERITIES[report.severity].toLowerCase()}. ${REPORT_STATES[state]}`;
+        const title = tr`${HAZARDS[report.hazard]} report, ${SEVERITIES[report.severity].toLowerCase()}. ${REPORT_STATES[state]}`;
         const popup = el(
           "div",
           { class: "report-popup" },
           el("strong", { textContent: `${HAZARDS[report.hazard]} · ${SEVERITIES[report.severity]}` }),
           el("p", { textContent: report.description }),
-          el("small", { textContent: `${REPORT_STATES[state]} · ${formatTime(report.observed_at)} IST${report.has_photo ? " · Photo attached" : ""}` }),
+          el("small", { textContent: tr`${REPORT_STATES[state]} · ${formatTime(report.observed_at)} IST${report.has_photo ? t(" · Photo attached") : ""}` }),
         );
         L.marker([report.lat, report.lon], { icon: pinIcon(report.hazard, state, 16), title, alt: title, riseOnHover: true, zIndexOffset: 4000 })
           .bindPopup(popup)
@@ -110,7 +112,7 @@ export const createMap = (onSelect) => {
           marker.bindTooltip("", { direction: "top", offset: [0, -14] });
           markers.set(zone.id, marker);
         }
-        const description = `${zone.name}: ${TIERS[zone.tier].label}${zone.tier === "green" ? "" : `, ${zone.raised ? "reported by a field official" : `${HAZARDS[zone.dominant_hazard].toLowerCase()} risk, score ${score} of 100`}`}`;
+        const description = `${zone.name}: ${TIERS[zone.tier].label}${zone.tier === "green" ? "" : `, ${zone.raised ? t("reported by a field official") : tr`${HAZARDS[zone.dominant_hazard].toLowerCase()} risk, score ${score} of 100`}`}`;
         if (drawn.get(zone.id) !== look) {
           const size = MARK_SIZES[zone.tier];
           const mark = el("span", { class: `mark tier-${zone.tier}`, textContent: text });

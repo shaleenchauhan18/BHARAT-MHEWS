@@ -33,7 +33,8 @@ def test_alerts_match_scores_and_stages(client):
     stages = {"yellow": "watch", "orange": "alert", "red": "action"}
     for item in feed["alerts"]:
         assert item["stage"] == stages[item["tier"]]
-        assert item["advice"] and item["advice"] in item["sms"]["en"]
+        assert item["advice"].keys() == item["sms"].keys()
+        assert all(text and text in item["sms"][name] for name, text in item["advice"].items())
         assert item["cap"]["status"] == "Exercise" and item["cap"]["certainty"] == "Possible"
     order = [["action", "alert", "watch"].index(item["stage"]) for item in feed["alerts"]]
     assert order == sorted(order)

@@ -1,0 +1,47 @@
+import json
+import re
+
+from backend import config
+
+
+def test_offline_copy_includes_every_page_file():
+    worker = (config.FRONTEND / "sw.js").read_text(encoding="utf-8")
+    listed = set(re.findall(r'"/([^"]+\.(?:js|json|css|svg|png))"', worker))
+    files = {
+        path.relative_to(config.FRONTEND).as_posix()
+        for path in config.FRONTEND.rglob("*")
+        if path.suffix in (".js", ".json", ".css")
+    }
+    assert files - {"sw.js"} <= listed
+    assert all((config.FRONTEND / name).exists() for name in listed)
+
+
+def test_offline_libraries_match_the_page():
+    page = (config.FRONTEND / "index.html").read_text(encoding="utf-8")
+    worker = (config.FRONTEND / "sw.js").read_text(encoding="utf-8")
+    libraries = re.findall(r'(?:src|href)="(https://(?:unpkg|cdn\.jsdelivr)[^"]+)"', page)
+    assert len(libraries) == 3 and all(address in worker for address in libraries)
+
+
+def test_manifest_and_worker_are_served(client):
+    manifest = client.get("/manifest.json").json()
+    assert manifest["display"] == "standalone"
+    for icon in manifest["icons"]:
+        assert client.get(f"/{icon['src']}").content.startswith(b"\x89PNG")
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200 and "javascript" in worker.headers["content-type"]
+    assert json.loads(client.get("/hi.json").content)
+
+
+def test_hindi_reports_are_stored_exactly(client):
+    text = "सड़क पर पानी भर गया है"
+    data = {"hazard": "flood", "description": text, "lat": 19.08, "lon": 72.88}
+    assert client.post("/api/reports", data=data).json()["description"] == text
+
+
+def test_browsers_always_check_for_a_newer_page(client):
+    for path in ("/", "/app.js", "/style.css"):
+        first = client.get(path)
+        assert first.headers["cache-control"] == "no-cache"
+        again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
+        assert again.status_code == 304

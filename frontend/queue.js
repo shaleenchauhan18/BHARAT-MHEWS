@@ -1,4 +1,5 @@
 import { ApiError, api } from "./api.js";
+import { t, tr } from "./i18n.js";
 
 const KEY = "mhews-report-queue";
 const RETRY_MS = 30 * 1000;
@@ -45,7 +46,7 @@ export const createQueue = ({ onChange, onSent }) => {
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
-      throw new StorageError("This device has no space left to store the report.");
+      throw new StorageError(t("This device has no space left to store the report."));
     }
     notify();
   };
@@ -58,10 +59,10 @@ export const createQueue = ({ onChange, onSent }) => {
     const all = items();
     const attention = all.filter((item) => item.error || needsCode(item)).length;
     if (syncing) return "Syncing…";
-    if (attention) return `${attention} ${attention === 1 ? "needs" : "need"} attention`;
-    if (all.length) return reachable ? `${all.length} waiting` : `Offline · ${all.length} waiting`;
-    if (!reachable) return "Offline";
-    return justSynced ? "Synced" : "Online";
+    if (attention) return tr`${attention} ${attention === 1 ? t("needs") : t("need")} attention`;
+    if (all.length) return reachable ? tr`${all.length} waiting` : tr`Offline · ${all.length} waiting`;
+    if (!reachable) return t("Offline");
+    return justSynced ? t("Synced") : t("Online");
   };
 
   const sendWaiting = async () => {

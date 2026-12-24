@@ -1,6 +1,7 @@
 import { HAZARDS, SEVERITIES, el, formatTime } from "./api.js";
 import { pinIcon, rainIcon } from "./map.js";
 import { StorageError } from "./queue.js";
+import { t, tr } from "./i18n.js";
 
 const MAX_PHOTO_SIDE = 1280;
 const CONFIRMATION_RADIUS_KM = 100;
@@ -28,7 +29,7 @@ const shrinkPhoto = async (file) => {
   try {
     image = await createImageBitmap(file);
   } catch {
-    throw new Error("This photo could not be read. Use a JPEG, PNG or WebP file.");
+    throw new Error(t("This photo could not be read. Use a JPEG, PNG or WebP file."));
   }
   const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(image.width, image.height));
   const canvas = el("canvas", { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) });
@@ -69,9 +70,9 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     const distance = Math.round(distanceKm(zone.lat, zone.lon, Number(fields.lat.value), Number(fields.lon.value)));
     const rain = fields.kind.value === "rain";
     const far = rain && distance > RAIN_RADIUS_KM
-      ? ` Readings over ${RAIN_RADIUS_KM} km away are saved but not used.`
-      : distance > CONFIRMATION_RADIUS_KM ? " It is too far away to confirm an alert there." : "";
-    byId("report-place").textContent = `The pin is ${distance ? `${distance} km from` : "at"} ${zone.name}. Drag it or tap the map to move it.${far}`;
+      ? tr` Readings over ${RAIN_RADIUS_KM} km away are saved but not used.`
+      : distance > CONFIRMATION_RADIUS_KM ? t(" It is too far away to confirm an alert there.") : "";
+    byId("report-place").textContent = tr`The pin is ${distance ? tr`${distance} km from` : t("at")} ${zone.name}. Drag it or tap the map to move it.${far}`;
   };
 
   const movePin = (lat, lon, { chooseZone = true, centre = true } = {}) => {
@@ -98,7 +99,7 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     }
     map = L.map("report-map", { minZoom: 3, maxZoom: 16 }).setView([fields.lat.value, fields.lon.value], 7);
     L.tileLayer(settings.tile_url, { attribution: settings.attribution }).addTo(map);
-    pin = L.marker(map.getCenter(), { draggable: true, icon: pinIcon(fields.hazard.value, "unverified"), alt: "Report location" }).addTo(map);
+    pin = L.marker(map.getCenter(), { draggable: true, icon: pinIcon(fields.hazard.value, "unverified"), alt: t("Report location") }).addTo(map);
     const fromMap = ({ lat, lng }) => movePin(lat, lng, { centre: false });
     pin.on("dragend", () => fromMap(pin.getLatLng()));
     map.on("click", (event) => fromMap(event.latlng));
@@ -115,7 +116,7 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     for (const part of form.querySelectorAll("[data-kind]")) part.hidden = part.dataset.kind !== value;
     fields.rain_mm.required = value === "rain";
     fields.description.required = value === "hazard";
-    byId("report-submit").textContent = value === "rain" ? "Send reading" : "Send report";
+    byId("report-submit").textContent = value === "rain" ? t("Send reading") : t("Send report");
     pin?.setIcon(value === "rain" ? rainIcon() : pinIcon(fields.hazard.value, "unverified"));
     describePlace();
   };
@@ -144,7 +145,7 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     try {
       const result = await queue.submit(item, fields.code.value);
       resetForm();
-      say(result === "sent" ? "Sent. Thank you." : "You appear to be offline. It is saved on this device and will be sent automatically.", { success: true });
+      say(result === "sent" ? t("Sent. Thank you.") : t("You appear to be offline. It is saved on this device and will be sent automatically."), { success: true });
     } catch (error) {
       draft = item;
       say(error.message);
@@ -159,26 +160,26 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     const badge = byId("sync-badge");
     const label = queue.status();
     if (badge.textContent !== label) badge.textContent = label;
-    badge.hidden = label === "Online";
+    badge.hidden = label === t("Online");
     renderQueue();
   };
 
   const renderQueue = () => {
     const items = queue.items();
-    byId("queue-status").textContent = items.length ? "These reports are not on the server yet." : "Every report from this device has been sent.";
+    byId("queue-status").textContent = items.length ? t("These reports are not on the server yet.") : t("Every report from this device has been sent.");
     byId("queue-sync").hidden = !items.length;
     byId("queue-code").hidden = !items.some(queue.needsCode);
     byId("queue-items").replaceChildren(
       ...items.map((item) => {
-        const removeButton = el("button", { type: "button", textContent: "Delete" });
-        const name = item.kind === "rain" ? `Rain reading, ${item.rain_mm} mm` : HAZARDS[item.hazard];
-        removeButton.setAttribute("aria-label", `Delete ${name}`);
-        removeButton.addEventListener("click", () => confirm("Delete this report? It has not been sent.") && queue.remove(item.client_id));
-        const note = item.error ? `Not accepted: ${item.error}` : queue.needsCode(item) ? "Needs the field official code" : "Waiting to send";
+        const removeButton = el("button", { type: "button", textContent: t("Delete") });
+        const name = item.kind === "rain" ? tr`Rain reading, ${item.rain_mm} mm` : HAZARDS[item.hazard];
+        removeButton.setAttribute("aria-label", tr`Delete ${name}`);
+        removeButton.addEventListener("click", () => confirm(t("Delete this report? It has not been sent.")) && queue.remove(item.client_id));
+        const note = item.error ? tr`Not accepted: ${item.error}` : queue.needsCode(item) ? t("Needs the field official code") : t("Waiting to send");
         return el(
           "li",
           {},
-          el("div", {}, el("strong", { textContent: `${name}, ${zoneFor(item.zone_id)?.name ?? item.zone_id}` }), el("p", { textContent: item.description ?? "" }), el("small", { textContent: `${formatTime(item.observed_at)} IST · ${note}` })),
+          el("div", {}, el("strong", { textContent: `${name}, ${zoneFor(item.zone_id)?.name ?? item.zone_id}` }), el("p", { textContent: item.description ?? "" }), el("small", { textContent: tr`${formatTime(item.observed_at)} IST · ${note}` })),
           removeButton,
         );
       }),
@@ -189,7 +190,7 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
   fields.severity.replaceChildren(...Object.entries(SEVERITIES).map(([value, label]) => new Option(label, value, value === "moderate", value === "moderate")));
   fields.zone_id.replaceChildren(...[...zones].sort((a, b) => a.name.localeCompare(b.name)).map((zone) => new Option(`${zone.name}, ${zone.state}`, zone.id)));
   fields.official.disabled = !officialEnabled;
-  if (!officialEnabled) fields.official.parentElement.append(" (not enabled on this server)");
+  if (!officialEnabled) fields.official.parentElement.append(t(" (not enabled on this server)"));
   moveToZone();
 
   byId("report-open").disabled = false;
@@ -209,16 +210,16 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
   byId("report-locate").addEventListener("click", () => {
     const place = byId("report-place");
     if (!navigator.geolocation) {
-      place.textContent = "This browser cannot share a location. Place the pin yourself.";
+      place.textContent = t("This browser cannot share a location. Place the pin yourself.");
       return;
     }
-    place.textContent = "Finding your location…";
+    place.textContent = t("Finding your location…");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (inIndia(coords)) movePin(coords.latitude, coords.longitude);
-        else place.textContent = "Your location is outside India. Place the pin yourself.";
+        else place.textContent = t("Your location is outside India. Place the pin yourself.");
       },
-      () => { place.textContent = "Your location is not available. Place the pin yourself."; },
+      () => { place.textContent = t("Your location is not available. Place the pin yourself."); },
       { timeout: 10000 },
     );
   });
@@ -242,7 +243,7 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
     }
     const description = fields.description.value.trim();
     if (description.length < 5) {
-      fields.description.setCustomValidity("Write at least 5 characters.");
+      fields.description.setCustomValidity(t("Write at least 5 characters."));
       fields.description.reportValidity();
       return;
     }

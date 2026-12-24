@@ -139,7 +139,7 @@ class Alert(BaseModel):
     first_shown_at: datetime | None = None
     seen_at: datetime | None = None
     cap: CapFields
-    advice: str
+    advice: dict[str, str]
     sms: dict[str, str]
 
 

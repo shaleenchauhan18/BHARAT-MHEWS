@@ -358,4 +358,13 @@ def reports(
     return ReportList(count=len(rows), reports=[to_report(row) for row in rows])
 
 
-app.mount("/", StaticFiles(directory=config.FRONTEND, html=True, check_dir=False), name="frontend")
+class PageFiles(StaticFiles):
+    """Serve page files so that browsers check for a newer version every time."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", PageFiles(directory=config.FRONTEND, html=True, check_dir=False), name="frontend")

@@ -1,4 +1,5 @@
 import { HAZARDS, cssColor } from "./api.js";
+import { t } from "./i18n.js";
 
 const charts = {};
 
@@ -33,7 +34,7 @@ export const drawTrajectory = (id, forecast, hazard) => {
   const line = (label, data, color, extra = {}) => ({
     label, data, borderColor: color, backgroundColor: color, borderWidth: 3, pointRadius: 0, pointHitRadius: 12, tension: 0.25, ...extra,
   });
-  const datasets = [line("Overall", forecast.points.map((point) => point.composite), cssColor("ink"))];
+  const datasets = [line(t("Overall"), forecast.points.map((point) => point.composite), cssColor("ink"))];
   if (hazard) {
     datasets.push(line(HAZARDS[hazard], forecast.points.map((point) => point.scores[hazard]), cssColor("accent"), { borderDash: [6, 4] }));
   }

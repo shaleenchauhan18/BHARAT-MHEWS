@@ -109,7 +109,9 @@ def build_alert(
             area_desc=f"{zone.name}, {zone.state}",
             headline=f"{event} for {zone.name}",
         ),
-        advice=advice_text("en", hazard, stage),
+        advice={
+            language: advice_text(language, hazard, stage) for language in load_messages()
+        },
         sms={
             language: sms_text(language, zone.id, hazard, stage, confirmed)
             for language in load_messages()

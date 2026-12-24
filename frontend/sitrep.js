@@ -1,4 +1,5 @@
 import { HAZARDS, SEVERITIES, SOURCES, TIERS, el, formatTime, tierFor, wholeScore } from "./api.js";
+import { locale, t, tr } from "./i18n.js";
 
 const QUEUE_LIMIT = 10;
 const REPORT_LIMIT = 5;
@@ -36,25 +37,25 @@ const zoneScores = (zones, hazard, tier) =>
     .filter((zone) => tierFor(zone.scores[hazard]) === tier)
     .sort((a, b) => b.scores[hazard] - a.scores[hazard])
     .map((zone) => `${zone.name} ${wholeScore(zone.scores[hazard])}`)
-    .join(", ") || "None";
+    .join(", ") || t("None");
 
 const hazardSection = (zones) => {
   const active = Object.keys(HAZARDS).filter((hazard) => zones.some((zone) => zone.scores[hazard] >= 50));
   const quiet = Object.keys(HAZARDS).filter((hazard) => !active.includes(hazard)).map((hazard) => HAZARDS[hazard]);
   return section(
-    "Red and Orange zones by hazard",
+    t("Red and Orange zones by hazard"),
     ...(active.length
-      ? [table(["Hazard", el("span", {}, "Red: ", tierLabel("red")), el("span", {}, "Orange: ", tierLabel("orange"))], active.map((hazard) => [HAZARDS[hazard], zoneScores(zones, hazard, "red"), zoneScores(zones, hazard, "orange")]))]
+      ? [table([t("Hazard"), el("span", {}, t("Red: "), tierLabel("red")), el("span", {}, t("Orange: "), tierLabel("orange"))], active.map((hazard) => [HAZARDS[hazard], zoneScores(zones, hazard, "red"), zoneScores(zones, hazard, "orange")]))]
       : []),
-    note(active.length ? (quiet.length ? `No Red or Orange zones for: ${quiet.join(", ")}.` : "") : "No zone is Red or Orange for any single hazard."),
+    note(active.length ? (quiet.length ? tr`No Red or Orange zones for: ${quiet.join(", ")}.` : "") : t("No zone is Red or Orange for any single hazard.")),
   );
 };
 
 const queueSection = (zones) =>
   section(
-    "Emergency priority queue",
+    t("Emergency priority queue"),
     table(
-      ["#", "Zone", "Composite", "Tier", "Main hazard"],
+      ["#", t("Zone"), t("Composite"), t("Tier"), t("Main hazard")],
       zones.slice(0, QUEUE_LIMIT).map((zone, index) => [
         String(index + 1),
         zone.name === zone.state ? zone.name : `${zone.name}, ${zone.state}`,
@@ -64,37 +65,37 @@ const queueSection = (zones) =>
       ]),
       [2],
     ),
-    ...(zones.length > QUEUE_LIMIT ? [note(`Top ${QUEUE_LIMIT} of ${zones.length} zones, by composite risk.`)] : []),
+    ...(zones.length > QUEUE_LIMIT ? [note(tr`Top ${QUEUE_LIMIT} of ${zones.length} zones, by composite risk.`)] : []),
   );
 
 const weatherSection = (zones, feed) => {
   const highest = (key, label, unit) => {
     const known = zones.filter((zone) => typeof zone.inputs[key].value === "number");
-    if (!known.length) return `${label}: unavailable`;
+    if (!known.length) return tr`${label}: unavailable`;
     const top = known.reduce((best, zone) => (zone.inputs[key].value > best.inputs[key].value ? zone : best));
-    return `${label}: ${top.inputs[key].value} ${unit} at ${top.name}`;
+    return tr`${label}: ${top.inputs[key].value} ${unit} at ${top.name}`;
   };
   const { status, fetched_at: fetched } = feed.feeds.weather;
   const lines = [
-    highest("rain_24h_mm", "Most rain in 24h", "mm"),
-    highest("temperature_c", "Highest temperature", "°C"),
-    highest("wind_gust_kmh", "Strongest gust", "km/h"),
-    ...zones.filter((zone) => zone.local_rain).slice(0, 4).map(({ name, local_rain: rain }) => `Rain measured at ${name}: ${rain.rain_mm} mm in 24h, ${rain.official ? "official" : "volunteers, not checked"}`),
+    highest("rain_24h_mm", t("Most rain in 24h"), "mm"),
+    highest("temperature_c", t("Highest temperature"), "°C"),
+    highest("wind_gust_kmh", t("Strongest gust"), "km/h"),
+    ...zones.filter((zone) => zone.local_rain).slice(0, 4).map(({ name, local_rain: rain }) => tr`Rain measured at ${name}: ${rain.rain_mm} mm in 24h, ${rain.official ? t("official") : t("volunteers, not checked")}`),
   ];
-  return section("Weather notes", note(`${SOURCES[status]} data, Open-Meteo${fetched ? `, ${formatTime(fetched)} IST` : ""}${feed.simulated ? ", with scenario values applied" : ""}`), el("ul", {}, ...lines.map((textContent) => el("li", { textContent }))));
+  return section(t("Weather notes"), note(tr`${SOURCES[status]} data, Open-Meteo${fetched ? tr`, ${formatTime(fetched)} IST` : ""}${feed.simulated ? t(", with scenario values applied") : ""}`), el("ul", {}, ...lines.map((textContent) => el("li", { textContent }))));
 };
 
 const seismicSection = (zones, earthquakes) => {
-  if (!earthquakes) return section("Seismic notes", note("The earthquake feed is unavailable."));
+  if (!earthquakes) return section(t("Seismic notes"), note(t("The earthquake feed is unavailable.")));
   const ids = new Set(zones.map((zone) => zone.id));
   const events = earthquakes.events.filter((event) => ids.has(event.nearest_zone_id));
   const strongest = [...events].sort((a, b) => b.magnitude - a.magnitude).slice(0, EARTHQUAKE_LIMIT);
   const advisories = zones.filter((zone) => zone.advisory).map((zone) => `${zone.name}: ${zone.advisory}`);
   const sample = earthquakes.source_status === "sample_fallback";
-  const lines = strongest.map((event) => `M${event.magnitude.toFixed(1)}, ${event.place}, ${formatTime(event.time)} IST`);
+  const lines = strongest.map((event) => tr`M${event.magnitude.toFixed(1)}, ${event.place}, ${formatTime(event.time)} IST`);
   return section(
-    "Seismic notes",
-    note(sample ? "Sample data: historical events, not recent ones" : `${SOURCES[earthquakes.source_status]} data, USGS, last 7 days. ${events.length} ${events.length === 1 ? "event" : "events"} nearest to these zones${events.length > 1 ? ", strongest first" : ""}.`),
+    t("Seismic notes"),
+    note(sample ? t("Sample data: historical events, not recent ones") : tr`${SOURCES[earthquakes.source_status]} data, USGS, last 7 days. ${events.length} ${events.length === 1 ? t("event") : t("events")} nearest to these zones${events.length > 1 ? t(", strongest first") : ""}.`),
     el("ul", {}, ...[...advisories, ...lines].map((textContent) => el("li", { textContent }))),
   );
 };
@@ -105,45 +106,45 @@ const reportsSection = (zones, reports) => {
   const recent = reports
     .filter((report) => ids.has(report.zone_id) && new Date(report.observed_at) >= oldest)
     .sort((a, b) => (b.status === "confirmed") - (a.status === "confirmed") || new Date(b.observed_at) - new Date(a.observed_at));
-  const title = `Field reports, last ${REPORT_DAYS} days`;
-  if (!recent.length) return section(title, note("No reports for this area."));
+  const title = tr`Field reports, last ${REPORT_DAYS} days`;
+  if (!recent.length) return section(title, note(t("No reports for this area.")));
   const confirmed = recent.filter((report) => report.status === "confirmed").length;
   const names = new Map(zones.map((zone) => [zone.id, zone.name]));
   return section(
     title,
     table(
-      ["Zone", "Hazard", "Report", "Observed (IST)", "Status"],
+      [t("Zone"), t("Hazard"), t("Report"), t("Observed (IST)"), t("Status")],
       recent.slice(0, REPORT_LIMIT).map((report) => [
         names.get(report.zone_id),
         `${HAZARDS[report.hazard]}, ${SEVERITIES[report.severity].toLowerCase()}`,
         el("span", { class: "free-text", textContent: shorten(report.description) }),
         formatTime(report.observed_at),
-        report.status === "confirmed" ? "Confirmed by official" : "Unverified citizen",
+        report.status === "confirmed" ? t("Confirmed by official") : t("Unverified citizen"),
       ]),
     ),
-    note(`${recent.length} in total: ${confirmed} from officials, ${recent.length - confirmed} unverified from citizens.${recent.length > REPORT_LIMIT ? ` Showing ${REPORT_LIMIT}.` : ""}`),
+    note(tr`${recent.length} in total: ${confirmed} from officials, ${recent.length - confirmed} unverified from citizens.${recent.length > REPORT_LIMIT ? tr` Showing ${REPORT_LIMIT}.` : ""}`),
   );
 };
 
 const metricsSection = (metrics) => {
-  if (!metrics) return section("Model metrics", note("Model metrics are unavailable."));
+  if (!metrics) return section(t("Model metrics"), note(t("Model metrics are unavailable.")));
   return section(
-    "Model metrics",
+    t("Model metrics"),
     table(
-      ["Hazard", "Recall", "Precision", "F1", "ROC AUC"],
+      [t("Hazard"), t("Recall"), t("Precision"), "F1", t("ROC AUC")],
       Object.entries(metrics.hazards).map(([hazard, values]) =>
         values.method === "ml"
           ? [HAZARDS[hazard], ...["recall", "precision", "f1", "roc_auc"].map((key) => values[key].toFixed(2))]
-          : [HAZARDS[hazard], "Rules", "–", "–", "–"]),
+          : [HAZARDS[hazard], t("Rules"), "–", "–", "–"]),
       [1, 2, 3, 4],
     ),
-    note(`${metrics.caveat} In that test the flood model reached Watch for ${metrics.flood_test.methods.new.levels.watch.floods_caught} of ${metrics.flood_test.test_floods} floods.`),
+    note(tr`${metrics.caveat} In that test the flood model reached Watch for ${metrics.flood_test.methods.new.levels.watch.floods_caught} of ${metrics.flood_test.test_floods} floods.`),
   );
 };
 
 const modeOf = (state) => {
-  if (state.replay) return `HISTORICAL REPLAY: ${state.replay.title}, conditions at ${formatTime(state.feed.generated_at)} IST. Not current. Live earthquakes and field reports are left out.`;
-  if (state.feed.simulated) return "SIMULATED SCENARIO: hypothetical scores, not current conditions. Live earthquakes and field reports are left out.";
+  if (state.replay) return tr`HISTORICAL REPLAY: ${state.replay.title}, conditions at ${formatTime(state.feed.generated_at)} IST. Not current. Live earthquakes and field reports are left out.`;
+  if (state.feed.simulated) return t("SIMULATED SCENARIO: hypothetical scores, not current conditions. Live earthquakes and field reports are left out.");
   return null;
 };
 
@@ -159,14 +160,14 @@ export const createSituationReport = (state) => {
     const count = zonesFor(scope.value).length;
     const mode = modeOf(state);
     byId("sitrep-note").textContent = count
-      ? `${mode ?? "Live conditions."} Covers ${count} monitoring ${count === 1 ? "zone" : "zones"}. In the print window, choose "Save as PDF".`
-      : "The current replay has no zones in this state. Choose another area.";
+      ? tr`${mode ?? t("Live conditions.")} Covers ${count} monitoring ${count === 1 ? t("zone") : t("zones")}. In the print window, choose "Save as PDF".`
+      : t("The current replay has no zones in this state. Choose another area.");
     byId("sitrep-form").querySelector("button").disabled = !count;
   };
 
   const build = () => {
     if (!zonesFor(scope.value).length) scope.value = "";
-    const area = scope.value || "All India";
+    const area = scope.value || t("All India");
     const zones = zonesFor(scope.value);
     const mode = modeOf(state);
     const counts = Object.keys(TIERS).reverse().map((tier) =>
@@ -176,8 +177,8 @@ export const createSituationReport = (state) => {
       el(
         "header",
         {},
-        el("div", {}, el("h1", { textContent: "Situation report" }), el("strong", { textContent: `${area} · ${scope.value ? "State" : "National"} brief` })),
-        el("p", {}, el("strong", { textContent: "Bharat-MHEWS" }), el("br"), `Generated ${now.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short" })} IST`),
+        el("div", {}, el("h1", { textContent: t("Situation report") }), el("strong", { textContent: tr`${area} · ${scope.value ? t("State") : t("National")} brief` })),
+        el("p", {}, el("strong", { textContent: "Bharat-MHEWS" }), el("br"), tr`Generated ${now.toLocaleString(locale, { timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short" })} IST`),
       ),
       ...(mode ? [el("p", { class: "mode", textContent: mode })] : []),
       el("p", { class: "disclaimer", textContent: state.feed.disclaimer }),
@@ -191,11 +192,11 @@ export const createSituationReport = (state) => {
     pageTitle = document.title;
     const date = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const kind = state.replay ? "replay-" : state.feed.simulated ? "simulated-" : "";
-    document.title = `bharat-mhews-${kind}situation-report-${area.toLowerCase().replace(/[^a-z]+/g, "-")}-${date}`;
+    document.title = `bharat-mhews-${kind}situation-report-${area.toLowerCase().replace(/[^\p{L}\p{M}]+/gu, "-")}-${date}`;
   };
 
   const states = [...new Set(state.zones.map((zone) => zone.state))].sort();
-  scope.replaceChildren(new Option("All India", ""), ...states.map((name) => new Option(name, name)));
+  scope.replaceChildren(new Option(t("All India"), ""), ...states.map((name) => new Option(name, name)));
   scope.addEventListener("change", describe);
   byId("sitrep-open").disabled = false;
   byId("sitrep-open").addEventListener("click", () => {

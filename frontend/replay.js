@@ -1,4 +1,6 @@
 import { api, el, formatTime } from "./api.js";
+import { t, tr } from "./i18n.js";
+import { hazardIcon } from "./icons.js";
 
 const STEP_MS = 800;
 const byId = (id) => document.getElementById(id);
@@ -17,14 +19,14 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
   const pause = () => {
     clearInterval(timer);
     timer = null;
-    play.textContent = "Play";
+    play.textContent = t("Play");
   };
 
   const showStep = () => {
     const index = Number(slider.value);
     const frame = current.frames[index];
     const hours = Math.abs(frame.offset_hours);
-    const label = `${hours ? `${hours} ${hours === 1 ? "hour" : "hours"} before` : "The disaster"} · ${formatTime(frame.time)}`;
+    const label = `${hours ? tr`${hours} ${hours === 1 ? t("hour") : t("hours")} before` : t("The disaster")} · ${formatTime(frame.time)}`;
     byId("replay-time").textContent = label;
     slider.setAttribute("aria-valuetext", label);
   };
@@ -40,11 +42,11 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
   const start = async (scenario) => {
     const turn = ++request;
     pause();
-    note.textContent = "Loading replay…";
+    note.textContent = t("Loading replay…");
     try {
       if (!loaded.has(scenario.id)) loaded.set(scenario.id, await api.replay(scenario.id));
     } catch (error) {
-      if (turn === request) note.textContent = `Could not load the replay. ${error.message}.`;
+      if (turn === request) note.textContent = tr`Could not load the replay. ${error.message}.`;
       return;
     }
     if (turn !== request) return;
@@ -80,7 +82,7 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
     }
     const last = current.frames.length - 1;
     if (Number(slider.value) === last) step(0);
-    play.textContent = "Pause";
+    play.textContent = t("Pause");
     timer = setInterval(() => {
       const next = Number(slider.value) + 1;
       step(next);
@@ -96,14 +98,14 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
         const { replays } = await api.replays();
         scenarios = replays;
         for (const scenario of replays) {
-          const button = el("button", { type: "button", textContent: scenario.title });
+          const button = el("button", { type: "button" }, hazardIcon(scenario.hazard), scenario.title);
           button.addEventListener("click", () => start(scenario));
           buttons.set(scenario.id, button);
         }
         byId("replay-choices").replaceChildren(...buttons.values());
         markChoice();
       } catch (error) {
-        note.textContent = `Could not load the replays. ${error.message}.`;
+        note.textContent = tr`Could not load the replays. ${error.message}.`;
       }
     },
   };
