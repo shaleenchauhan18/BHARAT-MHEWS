@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bharat-MHEWS: check disaster risk in your area</title>
   <meta name="description" content="A student demonstration that checks flood, cyclone, landslide, heat, earthquake and wildfire risk in 24 places in India. Not an official warning service.">
-  <meta name="theme-color" content="#18215a">
+  <meta name="theme-color" content="#141d3b">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.json">
@@ -18,13 +18,13 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wdth,wght@75..125,400..700&family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Tamil:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400..700&family=Anek+Tamil:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Hanken+Grotesk:wght@400..700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
-    <h1 data-keep><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"/><path d="M12 7a5 5 0 0 1 5 5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 21.5A9.5 9.5 0 0 1 2.5 12"/><path d="M12 17a5 5 0 0 1-5-5"/></svg>Bharat-MHEWS</h1>
+    <h1 data-keep><a href="#now"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="shape" d="M5 2.5h14a1 1 0 0 1 1 1V21.5l-8-4.200-8 4.200V3.5a1 1 0 0 1 1-1z"/><path class="wave" d="M7.5 11.5a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="11.5" r="1.5"/></svg>Bharat-MHEWS</a></h1>
     <nav id="nav" aria-label="Main">
       <a href="#now">Right now</a>
       <a href="#outside">Working outside</a>
@@ -52,7 +52,7 @@
           <label class="field" for="area">Check your area</label>
           <div class="finder">
             <select id="area"></select>
-            <button type="button" id="area-locate">Use my location</button>
+            <button type="button" class="primary" id="area-locate">Use my location</button>
           </div>
           <div id="area-answer" aria-live="polite"></div>
         </section>
@@ -79,19 +79,20 @@
       </div>
 
       <div class="map-area">
-        <p class="map-label" id="map-label" role="status" hidden></p>
         <div id="map" role="region" aria-label="Map of the places we watch. The list has the same information."></div>
-        <div class="map-foot">
-          <ul class="key" id="key"></ul>
-          <label id="hazard-label">Show <select id="hazard"></select></label>
-        </div>
+        <div class="map-modes" id="map-modes" role="group" aria-label="Map picture"></div>
+        <p class="map-label" id="map-label" role="status" hidden></p>
+        <ul class="key" id="key"></ul>
       </div>
 
       <section class="results" aria-labelledby="results-title">
-        <h3 id="results-title">Places we watch</h3>
+        <div class="results-head">
+          <h3 id="results-title">Places we watch</h3>
+          <button type="button" class="link" id="sitrep-open" disabled>Print a situation report</button>
+        </div>
+        <div class="chips" id="hazard" role="group" aria-label="Show one hazard"></div>
         <ol class="places" id="queue"></ol>
         <button type="button" id="queue-more" hidden></button>
-        <p class="fine"><button type="button" class="link" id="sitrep-open" disabled>Print a situation report</button></p>
       </section>
     </div>
 
@@ -144,8 +145,31 @@
 
       <section>
         <h3>How a score works</h3>
-        <p>Each place gets a score from 0 to 100 for six hazards. The highest one mostly decides its level.</p>
+        <p>Each place gets a score from 0 to 100 for six hazards. The highest one mostly decides its level. A level tells you how unusual the weather is, compared with every day from 2014 to 2023.</p>
         <ul class="levels" id="levels"></ul>
+      </section>
+
+      <section>
+        <h3>Tested on real disasters</h3>
+        <p>We compared each model with what really happened from 2014 to 2023. Each year was scored by a model that had never seen that year. These are the events that reached Watch or higher.</p>
+        <ol class="tests" id="test-results"></ol>
+        <p id="metrics-note"></p>
+        <p>All five models rank dangerous days better than our first version, which learned from invented data. Cyclones are the easiest to see in the weather. Floods and landslides are the hardest, because one point per district misses very local rain. So Normal does not mean safe.</p>
+        <details><summary>What counts as an event</summary>
+          <ul class="points">
+            <li>Flood and landslide: a record of damage in the district, up to 3 days long</li>
+            <li>Cyclone: a storm of 34 knots or more within 200 km</li>
+            <li>Heatwave: a weather station meeting the India Meteorological Department definition</li>
+            <li>Wildfire: five or more fires seen by satellite within 50 km in one day, including burning on farms</li>
+          </ul>
+        </details>
+        <details><summary>Full figures</summary>
+          <div class="scroll"><table>
+            <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
+            <tbody id="metrics"></tbody>
+          </table></div>
+          <p class="note">Precision is low because real disasters are rare. Most Watch days pass without a recorded event.</p>
+        </details>
       </section>
 
       <section>
@@ -153,30 +177,16 @@
         <div class="scroll"><table class="words"><tbody>
           <tr><td>Weather</td><td>Live, from the Open-Meteo weather model</td></tr>
           <tr><td>Earthquakes</td><td>Live, from USGS</td></tr>
+          <tr><td>Satellite pictures</td><td>NASA. The cloud picture is from today or yesterday</td></tr>
           <tr><td>Local rain readings</td><td>Sent by visitors. Only readings from officials can raise an alert</td></tr>
-          <tr><td>Past disasters</td><td>Real archive weather, scored by today's models</td></tr>
-          <tr><td>River and slope sensors</td><td>Simulated. No physical sensors exist</td></tr>
-          <tr><td>Flood model</td><td>Trained on recorded floods from 2018 to 2021</td></tr>
-          <tr><td>Other hazard models</td><td>Trained on synthetic data, not real disasters</td></tr>
+          <tr><td>Past disasters</td><td>Real archive weather, scored by models that never saw that year</td></tr>
+          <tr><td>Floods and landslides, for training</td><td><a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory</a>, IIT Delhi</td></tr>
+          <tr><td>Cyclones, for training</td><td><a href="https://www.ncei.noaa.gov/products/international-best-track-archive">IBTrACS storm tracks</a>, NOAA</td></tr>
+          <tr><td>Heatwaves, for training</td><td><a href="https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc:C00516">Weather stations in India</a>, NOAA</td></tr>
+          <tr><td>Wildfires, for training</td><td><a href="https://firms.modaps.eosdis.nasa.gov/">Satellite fire detections</a>, NASA</td></tr>
+          <tr><td>River and slope sensors</td><td>Simulated examples. They do not affect any score</td></tr>
         </tbody></table></div>
         <p class="note" id="feeds"></p>
-      </section>
-
-      <section>
-        <h3>Tested on real floods</h3>
-        <p id="flood-test-summary"></p>
-        <div class="scroll"><table id="flood-test"></table></div>
-        <p id="flood-test-meaning"></p>
-        <p class="note">Flood records: <a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory</a>, IIT Delhi (CC BY-NC 4.0). Many records are small local floods, some real floods are missing from the list, and the weather is an estimate for one point in each district. The other five hazards have not been tested on real events.</p>
-      </section>
-
-      <section>
-        <h3>All model figures</h3>
-        <p id="metrics-note"></p>
-        <div class="scroll"><table>
-          <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
-          <tbody id="metrics"></tbody>
-        </table></div>
       </section>
 
       <section>
@@ -200,7 +210,7 @@
         <ul class="points">
           <li>Check the risk in 24 places, from Srinagar to Car Nicobar, and see what to do.</li>
           <li>Find the hours that are too hot or stormy for outdoor work.</li>
-          <li>Replay three real disasters and see how the scores changed.</li>
+          <li>Replay three real disasters with the satellite picture from that day.</li>
           <li>Try an imaginary cyclone, flood, heatwave or earthquake.</li>
           <li>Report a hazard or a rain measurement, even without a connection.</li>
           <li>Read, hear or share advice in Hindi or English.</li>
@@ -219,7 +229,7 @@
 
       <section>
         <h3>What we learned from testing</h3>
-        <p>The first flood model scored well on invented data and badly on real floods. We trained it again on recorded floods and tested it on years it had never seen. It improved, but watching rainfall alone was nearly as good, and it still missed more than half of the floods.</p>
+        <p>Our first models learned from invented data and did poorly on real events. We trained them again on ten years of real floods, landslides, cyclones, heatwaves and fires, and tested each one on years it had never seen. All five improved. Even so, the flood model still misses about two in three recorded floods.</p>
         <p>That is why the site says that Normal does not mean safe. <a href="#data">See the full results and data sources</a></p>
       </section>
 
@@ -233,11 +243,17 @@
         <ul class="points">
           <li>Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0)</li>
           <li>Earthquakes: <a href="https://earthquake.usgs.gov/">US Geological Survey</a></li>
-          <li>Flood records: <a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory, IIT Delhi</a> (CC BY-NC 4.0)</li>
+          <li>Flood and landslide records: <a href="https://doi.org/10.5281/zenodo.4742142">India Flood Inventory, IIT Delhi</a> (CC BY-NC 4.0)</li>
+          <li>Storm tracks and station temperatures: <a href="https://www.ncei.noaa.gov/">NOAA</a></li>
+          <li>Satellite pictures and fire detections: <a href="https://www.earthdata.nasa.gov/">NASA GIBS and FIRMS</a></li>
           <li>Lightning advice: <a href="https://mausam.imd.gov.in/ahmedabad/docs/thunderstorm-en.pdf">India Meteorological Department</a></li>
-          <li>Main map: <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Report map: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></li>
-          <li>Type: Anek by <a href="https://ektype.in/">Ek Type</a>. Software: Leaflet, Chart.js, FastAPI and scikit-learn</li>
+          <li>Borders: <a href="https://www.naturalearthdata.com/">Natural Earth</a>. Report map: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></li>
+          <li>Fonts: Bricolage Grotesque, Hanken Grotesk and Anek. Software: Leaflet, Chart.js, FastAPI and scikit-learn</li>
         </ul>
+        <details><summary>Photos of the places</summary>
+          <p class="note">From Wikimedia Commons. Each photo was cropped and made smaller.</p>
+          <ul class="photo-credits" id="photo-credits"></ul>
+        </details>
       </section>
     </div>
 
@@ -259,7 +275,7 @@
       </section>
       <section>
         <h3>Accuracy</h3>
-        <p>Scores come from models and public data that can contain errors. Most models were trained on synthetic data, and river and slope sensors are simulated. Safety advice is general information. It is not medical, engineering or other professional advice.</p>
+        <p>Scores come from models and public data that can contain errors. The models miss many real events and also raise false alarms. Safety advice is general information. It is not medical, engineering or other professional advice.</p>
       </section>
       <section>
         <h3>What you send</h3>
@@ -316,13 +332,14 @@
       </section>
       <section>
         <h3>What stays on your device</h3>
-        <p>Your browser keeps your language, colour theme, chosen place, unsent reports, and a copy of the site and latest scores for offline use. You can remove them by clearing this site's data in your browser.</p>
+        <p>Your browser keeps your language, colour theme, chosen and saved places, unsent reports, and a copy of the site and latest scores for offline use. You can remove them by clearing this site's data in your browser.</p>
       </section>
       <section>
         <h3>Other services</h3>
         <p>Your browser also contacts these services, which can see your internet address:</p>
         <ul class="points">
           <li>Google Fonts, unpkg and jsDelivr, for fonts and software</li>
+          <li>NASA, for satellite pictures on the map</li>
           <li>OpenStreetMap, only when you open the report map</li>
           <li>WhatsApp, only if you choose to share</li>
         </ul>
@@ -344,10 +361,11 @@
         <button type="button" id="install" hidden>Install on this device</button>
       </div>
     </div>
-    <p class="sources">Weather by Open-Meteo. Earthquakes by USGS. Main map from Natural Earth's India-perspective outline, not certified by the Survey of India.</p>
+    <p class="sources">Weather by Open-Meteo. Earthquakes by USGS. Satellite pictures by NASA. Borders from Natural Earth's India-perspective outline, not certified by the Survey of India.</p>
   </footer>
 
   <dialog id="drawer" aria-labelledby="drawer-title">
+    <div id="drawer-photo"></div>
     <div class="drawer-head">
       <div>
         <h2 id="drawer-title"></h2>

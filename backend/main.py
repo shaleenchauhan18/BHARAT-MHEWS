@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime
 
-from backend import config, database, flood_model, ml_model, outdoors, replays, services
+from backend import config, database, hazard_models, outdoors, replays, services
 from backend.data_sources import FEED_METADATA, get_earthquakes, get_weather
 from backend.schemas import (
     AlertSeen,
@@ -49,7 +49,7 @@ Longitude = Annotated[
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     database.initialise()
     config.UPLOADS_PATH.mkdir(parents=True, exist_ok=True)
-    await run_in_threadpool(ml_model.get_bundle)
+    await run_in_threadpool(hazard_models.load_models)
     yield
 
 
@@ -87,8 +87,10 @@ def official_reports_enabled() -> bool:
 
 @app.get("/api/ready")
 def ready() -> dict[str, str]:
-    if not ml_model.is_ready():
-        raise HTTPException(503, "Models are still loading")
+    try:
+        hazard_models.load_models()
+    except (OSError, ValueError, KeyError) as error:
+        raise HTTPException(503, "The models could not be loaded") from error
     return {"status": "ready"}
 
 
@@ -97,7 +99,7 @@ def health() -> dict[str, Any]:
     weather, earthquakes = get_weather(), get_earthquakes()
     return {
         "status": "ok",
-        "model_trained_at": ml_model.get_bundle()["trained_at"],
+        "model_trained_at": hazard_models.load_models()["trained_at"],
         "feeds": {
             "weather": services.feed_state(weather),
             "earthquakes": services.feed_state(earthquakes),
@@ -178,19 +180,17 @@ def simulate(request: SimulationRequest) -> SimulationFeed:
 
 @app.get("/api/model/metrics")
 def model_metrics() -> dict[str, Any]:
-    bundle = ml_model.get_bundle()
+    models = hazard_models.load_models()
     return {
-        "trained_at": bundle["trained_at"],
-        "training_data": {"flood": "recorded_floods", "other_hazards": "synthetic"},
+        "trained_at": models["trained_at"],
+        "training_data": "real_events",
+        "training_period": models["period"],
         "caveat": config.MODEL_CAVEAT,
-        "decision_threshold": 0.5,
-        "flood_test": flood_model.load_model()["test"],
+        "tests": {name: model["test"] for name, model in models["hazards"].items()},
         "hazards": {
             **{
-                name: {"method": "ml", "tested_on": "synthetic", **values}
-                for name, values in bundle["metrics"].items()
+                name: {"method": "ml", **hazard_models.metrics(name)} for name in models["hazards"]
             },
-            "flood": {"method": "ml", **flood_model.flood_metrics()},
             "earthquake": {
                 "method": "rule_based",
                 "note": "Seismic-zone baseline plus observed events. No prediction and no ML metrics.",

@@ -1,26 +1,20 @@
-import joblib
+import subprocess
+import sys
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import config, main, ml_model
+from backend import config, hazard_models, main
 
 ORIGIN = "https://dashboard.example"
 
 
 @pytest.fixture
-def model_store(tmp_path, monkeypatch):
-    current = ml_model.get_bundle()
-    monkeypatch.setattr(config, "MODEL_PATH", tmp_path / "models" / "hazard_models.pkl")
-    monkeypatch.setattr(ml_model, "_bundle", None)
-    trainings = []
-
-    def train():
-        trainings.append(1)
-        return current
-
-    monkeypatch.setattr(ml_model, "train_all", train)
-    return trainings
+def fresh_models():
+    hazard_models.load_models.cache_clear()
+    yield
+    hazard_models.load_models.cache_clear()
 
 
 def cors_client(origins):
@@ -37,32 +31,27 @@ def test_ready_makes_no_upstream_calls(client, upstream):
     assert upstream.calls == before
 
 
-def test_ready_reports_unavailable_before_models_load(upstream, monkeypatch):
-    monkeypatch.setattr(ml_model, "_bundle", None)
+@pytest.mark.parametrize("content", [None, "", "{}", '{"hazards": 1'])
+def test_ready_reports_unusable_models(tmp_path, monkeypatch, fresh_models, content):
+    path = tmp_path / "models.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(config, "HAZARD_MODELS_PATH", path)
     assert TestClient(main.app).get("/api/ready").status_code == 503
 
 
-@pytest.mark.parametrize("saved", [None, b"truncated file", ["not a bundle"], {"version": -1}])
-def test_startup_trains_and_saves_when_models_are_unusable(upstream, model_store, saved):
-    if saved is not None:
-        config.MODEL_PATH.parent.mkdir(parents=True)
-        if isinstance(saved, bytes):
-            config.MODEL_PATH.write_bytes(saved)
-        else:
-            joblib.dump(saved, config.MODEL_PATH)
-    with TestClient(main.app) as client:
-        assert client.get("/api/ready").status_code == 200
-        assert client.get("/api/zones").status_code == 200
-    assert len(model_store) == 1
-    assert ml_model.bundle_is_current(joblib.load(config.MODEL_PATH))
+def test_the_app_starts_without_training_libraries():
+    code = (
+        "import sys; blocked = ('sklearn', 'pandas', 'scipy', 'joblib');"
+        "sys.modules.update(dict.fromkeys(blocked));"
+        "from backend import hazard_models, main; hazard_models.load_models()"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=config.ROOT, timeout=60)
 
 
-def test_startup_reuses_saved_models(upstream, model_store):
-    ml_model.save_bundle(ml_model.train_all())
-    model_store.clear()
-    with TestClient(main.app) as client:
-        assert client.get("/api/ready").status_code == 200
-    assert model_store == []
+def test_live_requirements_leave_out_training_libraries():
+    listed = (config.BACKEND / "requirements.txt").read_text(encoding="utf-8")
+    assert "fastapi" in listed and "scikit" not in listed and "pandas" not in listed
 
 
 def test_only_listed_origins_are_allowed():

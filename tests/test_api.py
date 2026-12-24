@@ -130,22 +130,23 @@ def test_invalid_hazard_is_rejected(client):
 
 def test_metrics_state_their_limits(client):
     metrics = client.get("/api/model/metrics").json()
-    assert "synthetic" in metrics["caveat"]
+    assert "had not seen" in metrics["caveat"] and "live results will be worse" in metrics["caveat"]
     assert metrics["hazards"]["earthquake"]["method"] == "rule_based"
     assert {name for name, item in metrics["hazards"].items() if item["method"] == "ml"} == set(
         HAZARDS
     ) - {"earthquake"}
 
 
-def test_flood_metrics_come_from_recorded_floods(client):
+def test_every_weather_model_is_tested_on_real_events(client):
     metrics = client.get("/api/model/metrics").json()
-    test, flood = metrics["flood_test"], metrics["hazards"]["flood"]
-    watch = test["methods"]["new"]["levels"]["watch"]
-    assert flood["tested_on"] == "recorded_floods"
-    assert flood["recall"] == round(watch["floods_caught"] / test["test_floods"], 4)
-    assert flood["roc_auc"] == test["methods"]["new"]["auc"]
-    others = [item for name, item in metrics["hazards"].items() if name not in ("flood", "earthquake")]
-    assert {item["tested_on"] for item in others} == {"synthetic"}
+    assert set(metrics["tests"]) == {"flood", "cyclone", "landslide", "heatwave", "wildfire"}
+    for name, test in metrics["tests"].items():
+        shown = metrics["hazards"][name]
+        watch = test["methods"]["model"]["levels"]["watch"]
+        assert shown["tested_on"] == "real_events" and test["events"] > 50
+        assert shown["recall"] == round(watch["caught"] / test["events"], 4)
+        assert shown["roc_auc"] == test["methods"]["model"]["auc"]
+    assert metrics["hazards"]["earthquake"]["method"] == "rule_based"
 
 
 def test_metadata_separates_live_and_simulated_feeds(client):
@@ -186,7 +187,7 @@ def tier_from_published_score(score):
 
 
 def fix_scores(monkeypatch, hazard, score):
-    def fixed(conditions, _):
+    def fixed(conditions, *_):
         return [{name: score if name == hazard else 0.0 for name in HAZARDS} for _ in conditions]
 
     monkeypatch.setattr(hazards, "score_conditions", fixed)

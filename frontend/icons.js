@@ -8,13 +8,18 @@ const PATHS = {
   wildfire: "M12 21.5c-4 0-6.5-2.600-6.5-6.200 0-4 3.5-5.300 3.5-9.300 2 .8 3.300 2.300 3.600 4.5.8-.6 1.300-1.5 1.400-2.700 2.700 1.900 4.5 4.5 4.5 7.5 0 3.600-2.5 6.200-6.5 6.200Z",
 };
 
-export const hazardIcon = (hazard) => {
+const HEART = "M12 20.5S3.500 15.500 3.500 9.300A4.800 4.800 0 0 1 12 6.300a4.800 4.800 0 0 1 8.500 3c0 6.200-8.500 11.200-8.500 11.200Z";
+
+const lineIcon = (shape, name) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "hazard-icon");
+  svg.setAttribute("class", name);
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("d", PATHS[hazard]);
+  path.setAttribute("d", shape);
   svg.append(path);
   return svg;
 };
+
+export const hazardIcon = (hazard) => lineIcon(PATHS[hazard], "hazard-icon");
+export const heartIcon = () => lineIcon(HEART, "heart-icon");

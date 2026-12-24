@@ -5,10 +5,10 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 DB_PATH = BACKEND / "mhews.db"
-MODEL_PATH = BACKEND / "models" / "hazard_models.pkl"
 NORMALS_PATH = BACKEND / "data" / "normals.json"
 UPLOADS_PATH = BACKEND / "uploads"
-FLOOD_MODEL_PATH = BACKEND / "data" / "flood_model.json"
+HAZARD_MODELS_PATH = BACKEND / "data" / "hazard_models.json"
+REPLAY_MODELS_PATH = BACKEND / "data" / "replay_models.json"
 REPLAYS_PATH = BACKEND / "data" / "replays.json"
 MESSAGES_PATH = BACKEND / "data" / "messages.json"
 
@@ -50,7 +50,6 @@ CORS_ORIGINS = [
     for origin in os.environ.get("MHEWS_CORS_ORIGINS", "").split(",")
     if origin.strip()
 ]
-TRAIN_WORKERS = int(os.environ.get("MHEWS_TRAIN_WORKERS") or 0)
 
 ALERT_MINIMUM_SCORE = 30.0
 ALERT_VALID_HOURS = 6
@@ -70,7 +69,6 @@ DISCLAIMER = (
     "Follow IMD, NCS, INCOIS, CWC and NDMA for official alerts."
 )
 MODEL_CAVEAT = (
-    "The flood model is trained and tested on recorded floods. The other models use synthetic "
-    "data, so their figures show how well they recover invented rules, not real-world skill. "
-    "Do not compare the two."
+    "Each year was scored by a model that had not seen it. The test used past weather, which is "
+    "more exact than a forecast, so live results will be worse."
 )

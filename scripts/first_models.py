@@ -1,14 +1,16 @@
-import logging
+"""The first version of the hazard models, trained on synthetic data.
+
+The app no longer uses them. They stay as a baseline, so train_models.py can show how much was
+gained by learning from real events.
+"""
+
 import os
-import threading
-import time
-from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any
 
 import joblib
 import numpy as np
 import pandas as pd
-import sklearn
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
@@ -19,12 +21,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from backend import config
-from backend.data_generator import FEATURES, generate
-
-MODEL_VERSION = 1
-logger = logging.getLogger("uvicorn.error")
-_lock = threading.Lock()
-_bundle: dict[str, Any] | None = None
+from scripts.synthetic_data import FEATURES, generate
 
 
 def split_by_site(
@@ -88,87 +85,21 @@ def train_hazard(hazard: str) -> tuple[CalibratedClassifierCV, dict[str, Any]]:
     return model, metrics
 
 
-def train_all() -> dict[str, Any]:
-    workers = config.TRAIN_WORKERS or max(1, min(len(FEATURES), (os.cpu_count() or 2) // 2))
+@lru_cache(maxsize=1)
+def get_bundle() -> dict[str, Any]:
+    """Train every model. The seed is fixed, so the result is always the same."""
+    workers = max(1, min(len(FEATURES), (os.cpu_count() or 2) // 2))
     results = joblib.Parallel(n_jobs=workers)(
         joblib.delayed(train_hazard)(hazard) for hazard in FEATURES
     )
-    models = {hazard: model for hazard, (model, _) in zip(FEATURES, results, strict=True)}
-    metrics = {hazard: values for hazard, (_, values) in zip(FEATURES, results, strict=True)}
     return {
-        "version": MODEL_VERSION,
-        "sklearn_version": sklearn.__version__,
-        "seed": config.RANDOM_SEED,
-        "trained_at": datetime.now(UTC).isoformat(),
         "features": {hazard: list(names) for hazard, names in FEATURES.items()},
-        "models": models,
-        "metrics": metrics,
+        "models": {hazard: model for hazard, (model, _) in zip(FEATURES, results, strict=True)},
+        "metrics": {hazard: values for hazard, (_, values) in zip(FEATURES, results, strict=True)},
     }
-
-
-def save_bundle(bundle: dict[str, Any]) -> None:
-    config.MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temporary = config.MODEL_PATH.with_suffix(".tmp.pkl")
-    joblib.dump(bundle, temporary)
-    temporary.replace(config.MODEL_PATH)
-
-
-def bundle_is_current(bundle: Any) -> bool:
-    return (
-        isinstance(bundle, dict)
-        and bundle.get("version") == MODEL_VERSION
-        and bundle.get("sklearn_version") == sklearn.__version__
-        and bundle.get("features") == {hazard: list(names) for hazard, names in FEATURES.items()}
-    )
-
-
-def load_saved_bundle() -> dict[str, Any] | None:
-    if not config.MODEL_PATH.exists():
-        logger.info("No trained models found. Training them now.")
-        return None
-    try:
-        bundle = joblib.load(config.MODEL_PATH)
-    except Exception as error:
-        logger.warning("Saved models are unreadable (%s). Training again.", type(error).__name__)
-        return None
-    if not bundle_is_current(bundle):
-        logger.info("Saved models are out of date. Training again.")
-        return None
-    return bundle
-
-
-def is_ready() -> bool:
-    return _bundle is not None
-
-
-def get_bundle() -> dict[str, Any]:
-    global _bundle
-    with _lock:
-        if _bundle is None:
-            _bundle = load_saved_bundle()
-            if _bundle is None:
-                trained = train_all()
-                save_bundle(trained)
-                _bundle = trained
-        return _bundle
 
 
 def predict_scores(hazard: str, rows: list[dict[str, float]]) -> list[float]:
     bundle = get_bundle()
     frame = pd.DataFrame(rows, columns=bundle["features"][hazard], dtype=float)
     return [float(value) * 100 for value in bundle["models"][hazard].predict_proba(frame)[:, 1]]
-
-
-def main() -> None:
-    started = time.perf_counter()
-    bundle = train_all()
-    save_bundle(bundle)
-    for hazard, values in bundle["metrics"].items():
-        summary = "  ".join(f"{key}={values[key]:.3f}" for key in ("recall", "precision", "f1", "roc_auc"))
-        print(f"{hazard:<10} {summary}")
-    print(f"Saved {config.MODEL_PATH} in {time.perf_counter() - started:.1f}s")
-    print(config.MODEL_CAVEAT)
-
-
-if __name__ == "__main__":
-    main()

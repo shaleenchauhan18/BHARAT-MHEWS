@@ -2,6 +2,7 @@ import json
 import re
 
 from backend import config
+from backend.zones import ZONES
 
 
 def test_offline_copy_includes_every_page_file():
@@ -45,3 +46,14 @@ def test_browsers_always_check_for_a_newer_page(client):
         assert first.headers["cache-control"] == "no-cache"
         again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
         assert again.status_code == 304
+
+
+def test_every_place_has_a_credited_photo():
+    credits = json.loads((config.FRONTEND / "photos" / "credits.json").read_text(encoding="utf-8"))
+    assert [item["zone"] for item in credits] == sorted(zone.id for zone in ZONES)
+    for item in credits:
+        photo = config.FRONTEND / "photos" / f"{item['zone']}.jpg"
+        assert photo.read_bytes().startswith(b"\xff\xd8\xff") and photo.stat().st_size < 250_000
+        assert item["author"] and item["subject"]
+        assert re.match(r"(CC0|CC BY|Public domain)", item["licence"])
+        assert item["page"].startswith("https://commons.wikimedia.org/")

@@ -10,11 +10,12 @@ import { createReports } from "./reports.js";
 import { createSimulator } from "./simulator.js";
 import { createSituationReport } from "./sitrep.js";
 import { fullStop, language, switchLanguage, t, tr } from "./i18n.js";
-import { hazardIcon } from "./icons.js";
+import { hazardIcon, heartIcon } from "./icons.js";
 import { stopSpeaking } from "./share.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
-const SHORT_LIST = 5;
+const SHORT_LIST = 8;
+const SAVED_KEY = "mhews-saved-places";
 const VIEWS = ["now", "outside", "past", "whatif", "about", "data", "terms", "privacy"];
 const PAGES = ["outside", "about", "data", "terms", "privacy"];
 const byId = (id) => document.getElementById(id);
@@ -82,27 +83,80 @@ const renderKey = () => {
   byId("key").replaceChildren(...tiers, ...[...kinds].map((kind) => el("li", {}, reportPin(null, kind), names[kind])));
 };
 
+const readSaved = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY));
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const savedPlaces = readSaved();
+
+const saveButton = (zone) => {
+  const button = el("button", { type: "button", class: "save" }, heartIcon());
+  const show = () => {
+    const isSaved = savedPlaces.has(zone.id);
+    button.setAttribute("aria-pressed", String(isSaved));
+    button.setAttribute("aria-label", tr`Keep ${zone.name} at the top`);
+    button.title = isSaved ? t("Saved. Shown first") : t("Save this place");
+  };
+  button.addEventListener("click", () => {
+    if (!savedPlaces.delete(zone.id)) savedPlaces.add(zone.id);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify([...savedPlaces]));
+    } catch {}
+    show();
+  });
+  show();
+  return button;
+};
+
+const ADVICE = { green: t("Nothing unusual"), yellow: t("Follow official updates"), orange: t("Get ready to act"), red: t("Act now to stay safe") };
+
+const placePhoto = (zone, eager = false) =>
+  el("img", { class: "photo", src: `photos/${zone.id}.jpg`, alt: "", width: 800, height: 600, loading: eager ? "eager" : "lazy", decoding: "async", onerror() { this.remove(); } });
+
+// Cards are rebuilt on every update. Keeping their photos avoids a flicker.
+const cardPhotos = new Map();
+const cardPhoto = (zone) => {
+  if (!cardPhotos.has(zone.id)) cardPhotos.set(zone.id, placePhoto(zone));
+  return cardPhotos.get(zone.id);
+};
+
 const renderPlaces = () => {
   const { zones, alerts } = state.feed;
   const alertsFor = (zone) => alerts.filter((alert) => alert.zone_id === zone.id);
   const urgent = (zone) => (alertsFor(zone).length || needsRainCheck(zone) ? 1 : 0);
-  const sorted = [...zones].sort((a, b) => urgent(b) - urgent(a) || b.display_score - a.display_score);
+  const first = (zone) => (savedPlaces.has(zone.id) ? 1 : 0);
+  const sorted = [...zones].sort((a, b) => urgent(b) - urgent(a) || first(b) - first(a) || b.display_score - a.display_score);
   const shown = state.showAll ? sorted : sorted.slice(0, SHORT_LIST);
   byId("results-title").textContent = zones.some((zone) => zone.tier !== "green") ? t("Highest risk first") : t("Places we watch");
   byId("queue").replaceChildren(
     ...shown.map((zone) => {
       const own = alertsFor(zone);
-      const concern = own.length ? own.slice(0, 2).map((alert, index) => (index ? HAZARDS[alert.hazard].toLowerCase() : HAZARDS[alert.hazard])).join(t(" and ")) : zone.tier === "green" ? "" : HAZARDS[zone.dominant_hazard];
+      const names = (own.length ? own.slice(0, 2).map((alert) => alert.hazard) : [state.hazard === "all" ? zone.dominant_hazard : state.hazard])
+        .map((hazard, index) => (index ? HAZARDS[hazard].toLowerCase() : HAZARDS[hazard]));
       const check = own.length && state.view === "now" ? (own.some(isConfirmed) ? t("confirmed by a field official") : t("not yet confirmed")) : "";
-      const detail = [concern, check, needsRainCheck(zone) ? t("volunteers report heavy rain") : ""].filter(Boolean).join(", ") || zone.state;
-      const button = el(
-        "button",
-        { type: "button" },
-        el("span", {}, zone.name, el("small", {}, ...(own.length || zone.tier !== "green" ? [hazardIcon(own[0]?.hazard ?? zone.dominant_hazard)] : []), detail)),
-        el("span", { class: `level tier-${zone.tier}` }, el("i"), TIERS[zone.tier].label),
+      const concern = [names.join(t(" and ")), check, needsRainCheck(zone) ? t("volunteers report heavy rain") : ""].filter(Boolean).join(", ");
+      const score = wholeScore(zone.display_score);
+      const fill = el("i");
+      fill.style.width = `${Math.max(2, zone.raised ? 100 : score)}%`;
+      const open = el("button", { type: "button", class: "open", textContent: zone.name });
+      open.addEventListener("click", () => openDrawer(zone.id));
+      return el(
+        "li",
+        { class: `place tier-${zone.tier}` },
+        el("div", { class: "frame" }, cardPhoto(zone)),
+        el("div", { class: "place-top" }, el("h4", {}, open), el("span", { class: "level" }, el("i"), TIERS[zone.tier].label)),
+        el("p", { class: "where", textContent: zone.state === zone.name ? zone.region : zone.state }),
+        el("p", { class: "where concern" }, hazardIcon(own[0]?.hazard ?? (state.hazard === "all" ? zone.dominant_hazard : state.hazard)), concern),
+        el("p", { class: "score" }, el("b", { textContent: zone.raised ? "!" : score }), zone.raised ? t("raised by an official") : t("out of 100")),
+        el("div", { class: "meter" }, fill),
+        el("p", { class: "advice-line", textContent: ADVICE[zone.tier] }),
+        saveButton(zone),
       );
-      button.addEventListener("click", () => openDrawer(zone.id));
-      return el("li", {}, button);
     }),
   );
   byId("queue-more").hidden = sorted.length <= SHORT_LIST;
@@ -161,7 +215,7 @@ const render = () => {
   renderKey();
   renderPlaces();
   const hidden = isTooOld(state.feed);
-  document.querySelector(".results").hidden = hidden;
+  document.querySelector(".results").hidden = hidden || (state.view === "whatif" && !state.scenario);
   byId("key").hidden = hidden;
   state.map?.render(hidden ? [] : state.feed.zones);
   if (state.view === "now") finder?.answer();
@@ -221,6 +275,7 @@ const openDrawer = async (zoneId) => {
   const zone = zoneById(zoneId);
   const { tier } = state.allHazards.zones.find((item) => item.id === zoneId);
   const alerts = state.allHazards.alerts.filter((alert) => alert.zone_id === zoneId);
+  byId("drawer-photo").replaceChildren(placePhoto(zone, true));
   byId("drawer-title").textContent = zone.name;
   byId("drawer-place").textContent = zone.state === zone.name ? zone.region : zone.state;
   const bars = Object.entries(zone.scores)
@@ -291,16 +346,33 @@ const loadEarthquakes = async () => {
   }
 };
 
-const renderFloodTest = (test) => {
-  const row = (tag, ...cells) => el("tr", {}, ...cells.map((textContent) => el(tag, { textContent })));
-  const watch = (method) => test.methods[method].levels.watch;
-  const figures = (name, method) => row("td", name, tr`${watch(method).floods_caught} of ${test.test_floods}`, `${(watch(method).quiet_days_flagged_share * 100).toFixed(1)}%`);
-  byId("flood-test-summary").textContent = tr`The flood model learned from ${test.training_floods} recorded floods from 2018 to 2021. We then tested it on ${test.test_floods} floods from 2022 and 2023 that it had never seen. Each method was set to raise about the same number of false alarms.`;
-  byId("flood-test").replaceChildren(
-    el("thead", {}, row("th", t("Method"), t("Floods caught"), t("Quiet days flagged"))),
-    el("tbody", {}, figures(t("Flood model on this site"), "new"), figures(t("Our first model, trained on synthetic data"), "old"), figures(t("Rain in 24 hours, nothing else"), "rain")),
-  );
-  byId("flood-test-meaning").textContent = t("The new model is clearly better than our first one, and about as good as watching rain alone. It still misses more than half of recorded floods, so Normal does not mean safe.");
+const renderTests = (tests) => {
+  const caught = (test, method) => test.methods[method].levels.watch.caught;
+  const rows = Object.entries(tests).map(([hazard, test]) => {
+    const share = Math.round((100 * caught(test, "model")) / test.events);
+    const fill = el("i");
+    fill.style.width = `${share}%`;
+    return el(
+      "li",
+      {},
+      hazardIcon(hazard),
+      el("div", {}, el("strong", { textContent: HAZARDS[hazard] }), el("span", { textContent: tr`${caught(test, "model")} of ${test.events} caught` })),
+      el("div", { class: "meter" }, fill),
+      el("b", { textContent: `${share}%` }),
+      el("small", { textContent: tr`First version: ${caught(test, "first_model")}. Watching one reading: ${caught(test, "simple_rule")}.` }),
+    );
+  });
+  byId("test-results").replaceChildren(...rows);
+};
+
+const loadPhotoCredits = async () => {
+  try {
+    const credits = await (await fetch("photos/credits.json")).json();
+    byId("photo-credits").replaceChildren(
+      ...credits.map(({ zone, subject, author, licence, page }) =>
+        el("li", {}, `${state.zones.find((item) => item.id === zone)?.name ?? zone}: `, el("a", { href: page, textContent: subject }), `, ${author} (${licence})`)),
+    );
+  } catch {}
 };
 
 const loadMetrics = async () => {
@@ -308,7 +380,7 @@ const loadMetrics = async () => {
     const metrics = await api.metrics();
     state.metrics = metrics;
     byId("metrics-note").textContent = metrics.caveat;
-    renderFloodTest(metrics.flood_test);
+    renderTests(metrics.tests);
     byId("metrics").replaceChildren(
       ...Object.entries(metrics.hazards).map(([hazard, values]) =>
         values.method === "ml"
@@ -327,18 +399,23 @@ const queue = createQueue({
 });
 
 const buildControls = () => {
-  const hazard = byId("hazard");
-  hazard.replaceChildren(new Option(t("all hazards"), "all"), ...Object.entries(HAZARDS).map(([value, label]) => new Option(label.toLowerCase(), value)));
-  hazard.addEventListener("change", () => {
-    state.hazard = hazard.value;
-    renderReports();
-    showFeed(state.allHazards);
+  const chips = Object.entries({ all: t("All hazards"), ...HAZARDS }).map(([name, label]) => {
+    const chip = el("button", { type: "button" }, ...(name === "all" ? [] : [hazardIcon(name)]), label);
+    chip.setAttribute("aria-pressed", String(name === state.hazard));
+    chip.addEventListener("click", () => {
+      state.hazard = name;
+      chips.forEach((other) => other.setAttribute("aria-pressed", String(other === chip)));
+      renderReports();
+      showFeed(state.allHazards);
+    });
+    return chip;
   });
+  byId("hazard").replaceChildren(...chips);
   byId("queue-more").addEventListener("click", () => {
     state.showAll = !state.showAll;
     renderPlaces();
   });
-  const meanings = { green: t("Nothing unusual."), yellow: t("Follow official updates."), orange: t("Get ready to act."), red: t("Act now to stay safe.") };
+  const meanings = { green: t("A usual day."), yellow: t("The most extreme 3 days in 100."), orange: t("The most extreme 1 day in 100."), red: t("The most extreme 3 days in 1,000.") };
   byId("levels").replaceChildren(
     ...Object.entries(TIERS).map(([tier, { label, range }]) => el("li", { class: `tier-${tier}` }, el("strong", { textContent: label }), el("span", { textContent: range }), el("p", { textContent: meanings[tier] }))),
   );
@@ -381,7 +458,7 @@ const start = async () => {
   const replay = createReplay({
     async onStart(data) {
       state.replay = { ...data, index: 0 };
-      state.map?.focus(data.frames[0].feed.zones);
+      state.map?.focus(data.frames[0].feed.zones, data.frames.at(-1).time.slice(0, 10));
       await loadFeed();
     },
     onStep(index) {
@@ -438,7 +515,7 @@ const start = async () => {
   createSituationReport(state);
   state.view = null;
   addEventListener("hashchange", () => (!location.hash || VIEWS.includes(location.hash.slice(1))) && show(viewFromAddress()));
-  await Promise.all([show(viewFromAddress()), loadEarthquakes(), loadMetrics(), loadReports(), outdoors.load().then(() => state.view === "now" && finder.answer())]);
+  await Promise.all([show(viewFromAddress()), loadEarthquakes(), loadMetrics(), loadReports(), loadPhotoCredits(), outdoors.load().then(() => state.view === "now" && finder.answer())]);
   queue.sync();
 
   setInterval(() => {

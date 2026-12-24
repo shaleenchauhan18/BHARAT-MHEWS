@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from backend import ml_model
-from backend.data_generator import FEATURES, generate
+from scripts import first_models
+from scripts.synthetic_data import FEATURES, generate
 
 BASE = {
     "rain_24h_mm": 60,
@@ -30,13 +30,13 @@ BASE = {
 
 @pytest.fixture(scope="module")
 def flood():
-    return ml_model.train_hazard("flood")
+    return first_models.train_hazard("flood")
 
 
 @pytest.mark.parametrize("hazard", FEATURES)
 def test_no_site_is_shared_between_train_and_test(hazard):
     frame, labels, sites = generate(hazard)
-    train, test = ml_model.split_by_site(frame, labels, sites)
+    train, test = first_models.split_by_site(frame, labels, sites)
     assert set(sites.iloc[train]).isdisjoint(sites.iloc[test])
     assert len(train) + len(test) == len(frame)
     assert frame.isna().any().any()
@@ -45,7 +45,7 @@ def test_no_site_is_shared_between_train_and_test(hazard):
 def test_preprocessing_is_fitted_on_training_rows_only(flood):
     model, _ = flood
     frame, labels, sites = generate("flood")
-    train, _ = ml_model.split_by_site(frame, labels, sites)
+    train, _ = first_models.split_by_site(frame, labels, sites)
     pipeline = model.calibrated_classifiers_[0].estimator
     medians = np.nanmedian(frame.iloc[train], axis=0)
     assert pipeline.named_steps["imputer"].statistics_ == pytest.approx(medians)
@@ -56,12 +56,12 @@ def test_preprocessing_is_fitted_on_training_rows_only(flood):
 
 def test_training_is_repeatable(flood):
     _, metrics = flood
-    assert ml_model.get_bundle()["metrics"]["flood"] == metrics
+    assert first_models.get_bundle()["metrics"]["flood"] == metrics
 
 
 @pytest.mark.parametrize("hazard", FEATURES)
 def test_metrics_are_complete_and_better_than_chance(hazard):
-    metrics = ml_model.get_bundle()["metrics"][hazard]
+    metrics = first_models.get_bundle()["metrics"][hazard]
     assert all(0 <= metrics[key] <= 1 for key in ("recall", "precision", "f1", "roc_auc"))
     assert metrics["roc_auc"] > 0.8
     assert set(metrics["feature_importances"]) == set(FEATURES[hazard])
@@ -72,7 +72,7 @@ def test_metrics_are_complete_and_better_than_chance(hazard):
 )
 def test_risk_moves_in_the_expected_direction(hazard, feature):
     span = np.linspace(0, 1, 25) * max(BASE[feature] * 4, 1)
-    scores = ml_model.predict_scores(hazard, [{**BASE, feature: value} for value in span])
+    scores = first_models.predict_scores(hazard, [{**BASE, feature: value} for value in span])
     steps = np.diff(scores) * FEATURES[hazard][feature]
     assert (steps >= -1e-9).all()
 
@@ -98,4 +98,4 @@ def test_risk_moves_in_the_expected_direction(hazard, feature):
     ],
 )
 def test_severe_conditions_reach_red(hazard, severe):
-    assert ml_model.predict_scores(hazard, [{**BASE, **severe}])[0] >= 75
+    assert first_models.predict_scores(hazard, [{**BASE, **severe}])[0] >= 75

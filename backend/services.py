@@ -126,6 +126,7 @@ def assess_moments(
     zones: tuple[Zone, ...],
     overrides: dict[str, float] | None = None,
     affected: set[str] | None = None,
+    for_replays: bool = False,
 ) -> list[list[ZoneRisk]]:
     normals = load_normals()
     zone_overrides = [
@@ -149,7 +150,9 @@ def assess_moments(
         for now in moments
         for zone, values in zip(zones, zone_overrides, strict=True)
     ]
-    scores = hazards.score_conditions(conditions, [score for score, _ in seismic])
+    scores = hazards.score_conditions(
+        conditions, [score for score, _ in seismic], for_replays
+    )
     results = []
     for zone, row, values, zone_scores, (_, advisory) in zip(
         zones * len(moments),
@@ -274,6 +277,8 @@ def simulation_assumptions(overrides: dict[str, float]) -> list[str]:
     notes = ["Values not set in the scenario stay at their current readings."]
     if "rainfall_24h_mm" in overrides:
         notes.append("The 72h rainfall total is the scenario rain plus rain from the earlier 48h.")
+        if "soil_moisture" not in overrides:
+            notes.append("Scenario rain also wets the soil, until the soil is full.")
     if "temperature_c" in overrides:
         notes.append(
             "The scenario temperature is treated as the 24h maximum. Air moisture stays the same, "

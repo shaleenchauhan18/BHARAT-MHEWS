@@ -2,7 +2,7 @@
 
 **An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
-![The home page, showing a check of one area beside the map of India](docs/dashboard.png)
+![The home page: an area check beside a satellite map of India, with photo cards for each place](docs/dashboard.jpg)
 
 It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
 
@@ -16,11 +16,11 @@ Each page answers one question:
 |---|---|
 | **Right now** | Is my area at risk, and what should I do? |
 | **Working outside** | Which hours are too hot or stormy for farm, building or delivery work? |
-| **Past disasters** | How did the scores change before Cyclone Fani (2019), the Uttarakhand disaster (2021) and the North India heatwave (2024)? |
+| **Past disasters** | How did the scores change before Cyclone Fani, the Himachal floods and the North India heatwave, all in 2019? |
 | **What if?** | Which places would a cyclone, extreme rain, severe heat or an earthquake hit hardest? |
 | **About** | Why this exists, how it works and what testing showed. Links to data, terms and privacy |
 
-Selecting a place shows its alerts with advice, an SMS preview in English, Hindi, Tamil, Bengali and Assamese, its scores and the next 24 hours.
+The map shows NASA satellite pictures: a clear view, today's clouds, or the day of a past disaster. Selecting a place shows its alerts with advice, an SMS preview in English, Hindi, Tamil, Bengali and Assamese, its scores and the next 24 hours.
 
 The whole site is in English and Hindi. Advice can be read aloud or shared on WhatsApp, always marked as a demo. It can be installed on a phone and opens without a connection.
 
@@ -50,11 +50,12 @@ CAP status is always `Test` or `Exercise`, never `Actual`. The fields follow CAP
 | Recent earthquakes | **Live** | USGS |
 | Replay weather | **Real archive**, modelled and saved in this repository | Open-Meteo |
 | Temperature normals | **Reference**, 2021–2025 means, not IMD's 30-year climatology | Open-Meteo |
-| Map outline | **Reference**, public domain | Natural Earth |
+| Satellite pictures | **Live** for clouds, today or yesterday. The clear view is a composite | NASA GIBS |
+| Borders | **Reference**, public domain | Natural Earth |
+| Photos of places | Wikimedia Commons, credited on the About page | See `frontend/photos/credits.json` |
 | Terrain, coast, vegetation, seismic zone | **Reference**, hand-curated approximations | This project |
-| Basin saturation, slope pore pressure | **Simulated.** No physical sensors exist | This project |
-| Flood training data | **Real**, 126 recorded floods | India Flood Inventory, IIT Delhi |
-| Other training data | **Synthetic**, not real disasters | This project |
+| Basin saturation, slope pore pressure | **Simulated examples.** They do not affect any score | This project |
+| Training data | **Real events**, 2014–2023 | IIT Delhi, NOAA and NASA |
 
 If a live feed fails, the app uses its last saved response, then bundled sample data. Every value is tagged with its source.
 
@@ -66,12 +67,12 @@ flowchart LR
         OM[Open-Meteo weather]
         US[USGS earthquakes]
         AR[Saved archive weather]
-        SY[Synthetic training data]
-        IF[Recorded floods 2018 to 2021]
+        RE[Real events 2014 to 2023]
+        NA[NASA satellite pictures]
     end
     subgraph Backend["FastAPI backend"]
         FD[Feeds with cache and fallback]
-        ML[Flood model and four synthetic-data models]
+        ML[Five hazard models]
         EQ[Earthquake rules]
         RK[Risk scores and tiers]
         AL[Alerts and SMS text]
@@ -88,8 +89,8 @@ flowchart LR
     FD -->|zone conditions| ML
     FD -->|magnitude and distance| EQ
     AR -->|replay hours| ML
-    SY -->|trains four models| ML
-    IF -->|trains flood model| ML
+    RE -->|trained in advance| ML
+    NA -->|map| UI
     ML -->|hazard scores| RK
     EQ -->|shaking score| RK
     RK -->|scores of 30 or more| AL
@@ -101,7 +102,7 @@ flowchart LR
 
 ## Scores and tiers
 
-Each hazard scores 0–100. The composite is `max + 0.15 × second × (100 − max) / 100`, so one severe hazard is never averaged away.
+Each hazard scores 0–100. The overall score is `max + 0.15 × (second − 30) × (100 − max) / 100`. One severe hazard is never averaged away, and a second one only counts when it is at Watch or above.
 
 | Score | Tier | Alert stage |
 |---|---|---|
@@ -132,40 +133,67 @@ Lightning and working heat sit beside the six hazard scores and do not change th
 
 **Hindi:** each English sentence is the key to its translation in `frontend/hi.json`. `tests/test_translations.py` fails if any sentence on the site has no Hindi version. The Hindi is a draft and needs review by a fluent speaker.
 
-## Model metrics
+## The models
 
-| Hazard | Method | Tested on | Recall | Precision | F1 | ROC AUC |
+Five models were trained on **ten years of real events in India, 2014–2023**. Each year was then scored by a model trained on the other nine, so no result comes from a year the model had seen.
+
+| Hazard | Real events | Caught at Watch | First version, synthetic data | One reading alone | AUC | First version AUC |
 |---|---|---|---|---|---|---|
-| **Flood** | Logistic regression | **72 recorded floods** | 0.47 | 0.09 | 0.15 | 0.88 |
-| Cyclone | Gradient boosting | Synthetic data | 0.69 | 0.80 | 0.74 | 0.92 |
-| Landslide | Gradient boosting | Synthetic data | 0.65 | 0.78 | 0.71 | 0.92 |
-| Heatwave | Gradient boosting | Synthetic data | 0.82 | 0.88 | 0.85 | 0.95 |
-| Wildfire | Gradient boosting | Synthetic data | 0.66 | 0.77 | 0.71 | 0.94 |
-| Earthquake | Rules | – | – | – | – | – |
+| **Cyclone** | 59 | **55 (93%)** | 46 (78%) | 47 (80%), gust speed | 0.99 | 0.95 |
+| **Heatwave** | 821 | **552 (67%)** | 359 (44%) | 511 (62%), temperature | 0.95 | 0.86 |
+| **Wildfire** | 1,013 | **569 (56%)** | 371 (37%) | 129 (13%), air dryness | 0.94 | 0.89 |
+| **Landslide** | 55 | **21 (38%)** | 21 (38%) | 21 (38%), 72-hour rain | 0.90 | 0.85 |
+| **Flood** | 265 | **90 (34%)** | 74 (28%) | 84 (32%), 24-hour rain | 0.82 | 0.76 |
 
-**Do not compare flood with the others.** The synthetic figures only show how well a model recovers the invented rules in `backend/data_generator.py`. Flood looks worst because it is the only one tested on reality. Its precision compares floods caught with quiet days wrongly flagged.
+Every method was allowed to flag the same share of days: 3% for Watch, 1% for Alert and 0.3% for Take action. That is also what the levels mean: Watch is the most extreme 3 days in 100.
 
-### How the flood model was tested
+| Hazard | Caught at Alert (first version) | Caught at Take action (first version) | Precision at Watch | Quiet days flagged at Watch |
+|---|---|---|---|---|
+| Cyclone | 52 (42) | 47 (35) | 0.02 | 2.9% |
+| Heatwave | 333 (249) | 157 (144) | 0.23 | 2.8% |
+| Wildfire | 316 (166) | 126 (63) | 0.30 | 1.6% |
+| Landslide | 18 (8) | 10 (2) | 0.01 | 2.3% |
+| Flood | 47 (32) | 17 (11) | 0.05 | 2.3% |
 
-It was trained on 126 floods from 2018–2021 and tested once on 72 floods from 2022–2023, using the [India Flood Inventory](https://doi.org/10.5281/zenodo.4742142) (IIT Delhi, CC BY-NC 4.0) and Open-Meteo archive weather. Alarm levels were set on quiet training days, so each method raises a similar number of false alarms.
+What this shows:
 
-| Method | Caught at Watch | Quiet days flagged | ROC AUC |
-|---|---|---|---|
-| **New flood model** | 34 of 72 | 2.0% | 0.88 |
-| First model, trained on synthetic data | 25 of 72 | 2.0% | 0.80 |
-| Rain in 24 hours, nothing else | 32 of 72 | 2.2% | 0.87 |
+- **All five models rank dangerous days better than the first version.** The largest gains are for heatwaves, wildfires and cyclones.
+- **Landslides are caught no more often at Watch,** but more than twice as often at Alert.
+- **Floods stay hard.** The model misses about two in three, and is only a little better than watching rain. Adding rain intensity, weekly rain or rain compared with local normals did not help. One weather point per district misses local cloudbursts.
+- **Precision is low because disasters are rare.** Most days at Watch pass without a recorded event.
+- **Live results will be worse.** The test used past weather, which is more exact than a forecast.
 
-- **Better than the first model.** The gain in AUC is 0.05–0.11 (95% range).
-- **Not proven better than rain alone.** The difference is −0.01 to 0.03, which could be chance.
-- **It still misses more than half of recorded floods.** Six other designs, including gradient boosting, gave similar results on the training years. One caught a few more floods at the strictest level, but not at the others. This suggests the weather data is the limit, so the simplest design was kept.
+### How they work
 
-How a flood was counted:
+Flood, landslide, cyclone and heatwave are logistic regressions on four to six weather and terrain inputs, so each one is a formula. Wildfire uses 150 small decision trees, which caught 17 points more of the real fire days than a formula. For the other four, trees gave no clear gain, so the formula was kept.
 
-- It is caught if the score reached the level between the day before the record and its end.
+Every input is held to its physical direction: more rain can never lower a flood score. The models are stored as numbers in `backend/data/hazard_models.json`, so the running app needs no machine learning library and no training at startup.
+
+### What counts as an event
+
+| Hazard | Event | Source |
+|---|---|---|
+| Flood, landslide | A damage record that names the district, up to 3 days long | [India Flood Inventory](https://doi.org/10.5281/zenodo.4742142), IIT Delhi (CC BY-NC 4.0) |
+| Cyclone | A storm of 34 knots or more within 200 km | [IBTrACS](https://www.ncei.noaa.gov/products/international-best-track-archive), NOAA |
+| Heatwave | A station maximum that meets the IMD definition | [Global Summary of the Day](https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc:C00516), NOAA |
+| Wildfire | Five or more satellite fire detections within 50 km, including crop burning | [FIRMS](https://firms.modaps.eosdis.nasa.gov/), NASA |
+
+Limits to know:
+
+- Damage records depend on reporting. Some false alarms may be events nobody recorded.
 - Records longer than 3 days are left out because their dates are too vague. This removes some major disasters.
-- Records depend on reporting, so some false alarms may be floods nobody recorded.
+- Several heatwave or cyclone days can belong to one event, so they are not fully independent.
+- The models know these 24 places. They have not been tested anywhere else.
 
-Run `python -m scripts.train_floods` to repeat the training and test. The first run takes about eight minutes because it stays within the archive's request limits. `python -m scripts.evaluate_floods` tests the first model on all six years, where it caught 32 of 198.
+### Train them again
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\venv\Scripts\python.exe -m scripts.hazard_data
+.\venv\Scripts\python.exe -m scripts.train_models
+```
+
+The download takes about 20 minutes, because it stays within the weather archive's limits. If it reaches the hourly limit it waits and continues. Training takes two to three minutes and gives the same models every time.
 
 Earthquakes cannot be predicted. That score combines a seismic-zone baseline with events that have already happened.
 
@@ -179,7 +207,7 @@ py -m venv venv
 .\venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000
 ```
 
-Open <http://127.0.0.1:8000>. The API reference is at `/docs`. The first start trains the models, which takes under a minute on a typical laptop.
+Open <http://127.0.0.1:8000>. The API reference is at `/docs`. The models are already trained, so it starts in a few seconds.
 
 ### Settings
 
@@ -189,11 +217,11 @@ All are optional environment variables.
 |---|---|
 | `MHEWS_OFFICIAL_CODE` | Code for field officials, at least 8 characters. Without it, only citizen reports are accepted |
 | `MHEWS_CORS_ORIGINS` | Other websites allowed to call the API, separated by commas. The dashboard itself needs none |
-| `MHEWS_TRAIN_WORKERS` | Models to train at once. Use 1 on small servers |
 
 ## Test it
 
 ```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\venv\Scripts\python.exe -m pytest tests -q
 ```
 
@@ -205,7 +233,7 @@ Tests use fake API responses and a temporary database, so they need no network a
 2. In Render, choose **New → Blueprint** and select the repository. Render reads `render.yaml`.
 3. Copy the generated `MHEWS_OFFICIAL_CODE` from the service's environment settings.
 
-The models are trained during the build. If they are missing, unreadable or out of date at startup, the app trains them again before it accepts traffic. Render checks `/api/ready`, which does not depend on outside feeds.
+The trained models are part of the repository, so nothing is trained on the server. Render checks `/api/ready`, which fails if the models cannot be loaded and does not depend on outside feeds.
 
 **On the free plan, reports and photos are lost** whenever the service restarts, redeploys or sleeps, because the disk is temporary. The first visit after 15 idle minutes takes about a minute. To keep reports, use a paid plan with a persistent disk or an external database.
 
@@ -222,21 +250,21 @@ The models are trained during the build. If they are missing, unreadable or out 
 | `GET /api/earthquakes/live` | Recent earthquakes |
 | `GET /api/replays`, `GET /api/replays/{id}` | Past events, with 25 hourly frames each |
 | `POST /api/reports`, `GET /api/reports` | Citizen and official reports |
-| `GET /api/model/metrics` | Model metrics and feature importances |
+| `GET /api/model/metrics` | How each model did on real events |
 | `GET /api/metadata`, `GET /api/health`, `GET /api/ready` | Sources, feed status and startup check |
 
 ## Before any real use
 
-- Train the other hazards on real events, and have experts validate every model.
-- Check licences. The flood records are for non-commercial use only.
+- Have experts validate every model, using real forecasts instead of past weather.
+- Check licences. The flood and landslide records are for non-commercial use only.
 - Have occupational health and weather experts check the heat and lightning rules.
 - Have a lawyer review the terms and privacy pages.
 - Have fluent speakers review `frontend/hi.json` and the translations in `backend/data/messages.json`.
 - Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
 - Strip photo metadata on the server. The form removes it, but photos sent straight to the API keep it.
-- Use Survey of India boundaries. The main map uses Natural Earth's India-perspective outline, which is public domain but not certified. The report form uses OpenStreetMap, whose borders differ.
+- Use Survey of India boundaries. The borders on the main map use Natural Earth's India-perspective outline, which is public domain but not certified. The report form uses OpenStreetMap, whose borders differ.
 - Check Open-Meteo's terms. Its free tier is for non-commercial use.
 
-Replay scores are not adjusted, so some zones start above Green or dip overnight. The archive has no storm energy (CAPE), so the heatwave model uses its training median.
+Replays are scored by a second set of models that never saw 2019. Their scores are not adjusted, so some places start above Normal or go up and down.
 
 To rebuild the saved data, run `scripts.build_normals` (about six minutes), `scripts.build_replays` or `scripts.build_map` with `python -m`.

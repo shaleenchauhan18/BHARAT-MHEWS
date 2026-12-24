@@ -74,7 +74,7 @@ export const createFinder = ({ zones, getFeed, onOpen, outdoors }) => {
         el("p", { textContent: zone.raised ? raisedBy(zone, alerts) : `${MEANING[tier]}${tier === "green" ? "" : tr` The main concern is ${HAZARDS[zone.dominant_hazard].toLowerCase()}.`}` }),
         ...(alerts.length ? [el("p", { class: "do" }, el("strong", { textContent: t("What to do: ") }), alerts[0].advice)] : []),
         next,
-        ...(tier === "green" ? [el("p", { class: "note" }, t("Normal does not mean safe. In a test, our flood scores missed more than half of real floods. "), el("a", { href: "#data", textContent: t("See the test") }))] : []),
+        ...(tier === "green" ? [el("p", { class: "note" }, t("Normal does not mean safe. In a test, our flood scores missed about two in three real floods. "), el("a", { href: "#data", textContent: t("See the test") }))] : []),
         ...outdoors.summary(zone.id),
         ...(distance > FAR_KM ? [el("p", { class: "note", textContent: tr`${zone.name} is the nearest place we watch, but it is ${distance} km from you. This may not match your area.` })] : []),
         more,

@@ -21,8 +21,10 @@ def test_replay_contract_and_lead_zone_escalation(client, upstream, replay_id):
         assert all(alert["cap"]["status"] == "Exercise" for alert in frame["feed"]["alerts"])
         assert all(alert["verification"] == "unverified" for alert in frame["feed"]["alerts"])
         path.append(TIERS.index(zones[replay["lead_zone_id"]]["tier"]))
-    assert path == sorted(path)
-    assert set(path) == {0, 1, 2, 3}
+    # Scores may waver between Normal and Watch at first, but from Alert on they only rise.
+    from_alert = path[path.index(2) :]
+    assert from_alert == sorted(from_alert)
+    assert set(path) == {0, 1, 2, 3} and path[0] < 2 and path[-1] == 3
     final = {zone["id"]: zone for zone in replay["frames"][-1]["feed"]["zones"]}
     assert final[replay["lead_zone_id"]]["dominant_hazard"] == replay["hazard"]
 

@@ -312,8 +312,8 @@ FEED_METADATA = [
         "type": "simulated_ground_sensor",
         "url": None,
         "licence": None,
-        "used_for": ["flood"],
-        "note": "No physical sensor exists. Derived from soil moisture and rainfall.",
+        "used_for": [],
+        "note": "No physical sensor exists. Shown as an example. It does not affect any score.",
     },
     {
         "name": "Slope pore-pressure sensor",
@@ -322,7 +322,7 @@ FEED_METADATA = [
         "url": None,
         "licence": None,
         "used_for": [],
-        "note": "Display only. It does not affect any score.",
+        "note": "No physical sensor exists. Shown as an example. It does not affect any score.",
     },
     {
         "name": "Terrain, coast, vegetation and seismic attributes",

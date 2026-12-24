@@ -134,3 +134,19 @@ def test_missing_readings_become_nan_not_errors():
     assert math.isnan(result["cape_jkg"]) and math.isnan(result["heat_index_c"])
     scores = hazards.score_conditions([result], [10])[0]
     assert all(0 <= score <= 100 for score in scores.values())
+
+
+def test_scenario_rain_wets_the_soil_up_to_a_limit():
+    zone = ZONES_BY_ID["wayanad"]
+    dry = conditions(zone)["soil_moisture"]
+    some = conditions(zone, {"rainfall_24h_mm": 40})["soil_moisture"]
+    flood = conditions(zone, {"rainfall_24h_mm": 500})["soil_moisture"]
+    assert dry < some < flood == hazards.FULL_SOIL_MOISTURE
+    chosen = conditions(zone, {"rainfall_24h_mm": 500, "soil_moisture": 0.1})
+    assert chosen["soil_moisture"] == 0.1
+
+
+def test_a_minor_second_hazard_does_not_raise_the_overall_score():
+    quiet = {**dict.fromkeys(hazards.HAZARDS, 0.0), "earthquake": 28.0, "wildfire": 25.0}
+    assert hazards.composite_score(quiet) == 28
+    assert hazards.composite_score({**quiet, "wildfire": 60.0, "flood": 50.0}) == pytest.approx(61.2)

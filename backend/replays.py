@@ -29,32 +29,31 @@ SCENARIOS = {
             end_time=datetime(2019, 5, 3, 9, 30, tzinfo=IST),
         ),
         ReplayScenario(
-            id="uttarakhand-rain-2021",
-            title="Uttarakhand floods and landslides 2021",
-            summary="Extreme rain across Uttarakhand, 17–19 October 2021.",
+            id="himachal-rain-2019",
+            title="Himachal floods and landslides 2019",
+            summary="Record rain across Himachal Pradesh on 18 August 2019.",
             hazard="landslide",
-            lead_zone_id="joshimath",
-            zone_ids=["joshimath", "dehradun", "shimla"],
-            end_time=datetime(2021, 10, 19, 2, 30, tzinfo=IST),
+            lead_zone_id="shimla",
+            zone_ids=["shimla", "dehradun", "joshimath"],
+            end_time=datetime(2019, 8, 18, 14, 30, tzinfo=IST),
         ),
         ReplayScenario(
-            id="north-india-heatwave-2024",
-            title="North India heatwave 2024",
-            summary="Severe heat across the northern plains in late May 2024.",
+            id="north-india-heatwave-2019",
+            title="North India heatwave 2019",
+            summary="Severe heat across the northern plains in mid-June 2019.",
             hazard="heatwave",
             lead_zone_id="varanasi",
-            zone_ids=["varanasi", "delhi", "jaipur", "patna"],
-            end_time=datetime(2024, 5, 24, 14, 30, tzinfo=IST),
+            zone_ids=["varanasi", "patna", "delhi", "jaipur"],
+            end_time=datetime(2019, 6, 15, 17, 30, tzinfo=IST),
         ),
     )
 }
 LIMITS = [
-    "Weather comes from a modelled archive, not station readings.",
-    "Scores are not adjusted, so some zones start above Green or dip overnight.",
-    "The archive has no storm energy (CAPE), so the heatwave model uses its training median.",
+    "The models used here were trained without any data from 2019.",
+    "Weather comes from a modelled archive. A real forecast made a day ahead would be less exact.",
+    "Scores are not adjusted, so some places start above Normal or go up and down.",
     "Temperatures are compared with 2021–2025 normals, not the normals of that time.",
     "Earthquake scores show only the seismic-zone baseline.",
-    "Only the flood model is trained on real events. This replay is not proof of forecasting skill.",
 ]
 
 
@@ -76,6 +75,7 @@ def build_replay(replay_id: str) -> Replay:
         [moment.timestamp() for moment in moments],
         HazardFilter.all,
         tuple(ZONES_BY_ID[zone_id] for zone_id in scenario.zone_ids),
+        for_replays=True,
     )
     feeds = {
         "weather": services.feed_state(weather),

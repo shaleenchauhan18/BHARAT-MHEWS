@@ -2,7 +2,7 @@ import math
 from datetime import datetime
 from typing import Any
 
-from backend import config, flood_model, ml_model
+from backend import config, hazard_models
 from backend.data_sources import (
     HOUR,
     IST,
@@ -10,13 +10,16 @@ from backend.data_sources import (
     simulated_basin_saturation,
     simulated_pore_pressure,
 )
-from backend.data_generator import FEATURES
 from backend.zones import Zone
 
+WEATHER_HAZARDS = ("flood", "cyclone", "landslide", "heatwave", "wildfire")
 HAZARDS = ("flood", "cyclone", "landslide", "heatwave", "earthquake", "wildfire")
 SEISMIC_BASELINE = {"I": 2.0, "II": 5.0, "III": 12.0, "IV": 20.0, "V": 28.0}
 WET_HOUR_MM = 0.5
+NORMAL_PRESSURE_HPA = 1010.0
 GUST_FACTOR = 1.4
+SOIL_DEPTH_MM = 500.0
+FULL_SOIL_MOISTURE = 0.45
 SIMULATED_DISTANCE_KM = 50.0
 SIMULATED_DEPTH_KM = 10.0
 
@@ -26,8 +29,10 @@ def tier_for(score: float) -> str:
 
 
 def composite_score(scores: dict[str, float]) -> float:
+    """Take the highest score, and add a little when a second hazard is at Watch or above."""
     highest, second = sorted(scores.values(), reverse=True)[:2]
-    return highest + 0.15 * second * (100 - highest) / 100
+    extra = max(0.0, second - config.ALERT_MINIMUM_SCORE)
+    return highest + 0.15 * extra * (100 - highest) / 100
 
 
 def dominant_hazard(scores: dict[str, float]) -> str:
@@ -110,6 +115,7 @@ def build_conditions(
         "wind_gust_kmh": at(series["wind_gusts_10m"], index),
         "pressure_fall_24h_hpa": at(series["pressure_msl"], index - 24)
         - at(series["pressure_msl"], index),
+        "pressure_deficit_hpa": NORMAL_PRESSURE_HPA - at(series["pressure_msl"], index),
         "rain_24h_mm": trailing_sum(rain, index, 24),
         "rain_72h_mm": trailing_sum(rain, index, 72),
         "days_since_rain": days_since_rain(rain, index),
@@ -122,14 +128,22 @@ def build_conditions(
         "slope_deg": zone.slope_deg,
         "terrain_susceptibility": zone.terrain_susceptibility,
         "vegetation_index": zone.vegetation_index,
+        "elevation_m": float(zone.elevation_m),
     }
     if "rainfall_24h_mm" in overrides:
         rainfall = overrides["rainfall_24h_mm"]
-        earlier = conditions["rain_72h_mm"] - conditions["rain_24h_mm"]
+        measured = conditions["rain_24h_mm"]
+        earlier = conditions["rain_72h_mm"] - measured
         conditions["rain_24h_mm"] = rainfall
         conditions["rain_72h_mm"] = rainfall + (0 if math.isnan(earlier) else max(0, earlier))
         if rainfall >= 2.5:
             conditions["days_since_rain"] = 0.0
+        # Extra rain soaks into the soil until it can hold no more.
+        extra = rainfall - (0 if math.isnan(measured) else measured)
+        soil = conditions["soil_moisture"]
+        if extra > 0 and not math.isnan(soil):
+            wetter = soil + extra / SOIL_DEPTH_MM
+            conditions["soil_moisture"] = max(soil, min(FULL_SOIL_MOISTURE, wetter))
     if "temperature_c" in overrides:
         temperature = overrides["temperature_c"]
         original = conditions["temperature_c"]
@@ -216,16 +230,14 @@ def earthquake_score(
 
 
 def score_conditions(
-    conditions: list[dict[str, float]], earthquake_scores: list[float]
+    conditions: list[dict[str, float]],
+    earthquake_scores: list[float],
+    for_replays: bool = False,
 ) -> list[dict[str, float]]:
     columns = {
-        hazard: ml_model.predict_scores(
-            hazard, [{name: row[name] for name in names} for row in conditions]
-        )
-        for hazard, names in FEATURES.items()
-        if hazard != "flood"
+        hazard: hazard_models.predict_scores(hazard, conditions, for_replays)
+        for hazard in WEATHER_HAZARDS
     }
-    columns["flood"] = flood_model.flood_scores(conditions)
     columns["earthquake"] = earthquake_scores
     return [
         {hazard: columns[hazard][position] for hazard in HAZARDS}

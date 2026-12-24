@@ -29,7 +29,7 @@ const withOfficialRain = (zone) => {
   for (const [hazard, score] of Object.entries(zone.local_rain.scores)) scores[hazard] = Math.max(scores[hazard], score);
   const [first, second] = Object.values(scores).sort((a, b) => b - a);
   const dominant = Object.keys(scores).reduce((best, hazard) => (scores[hazard] > scores[best] ? hazard : best));
-  return { ...zone, scores, composite: first + (0.15 * second * (100 - first)) / 100, dominant_hazard: dominant };
+  return { ...zone, scores, composite: first + (0.15 * Math.max(0, second - 30) * (100 - first)) / 100, dominant_hazard: dominant };
 };
 
 const zoneScores = (zones, hazard, tier) =>
@@ -138,7 +138,7 @@ const metricsSection = (metrics) => {
           : [HAZARDS[hazard], t("Rules"), "–", "–", "–"]),
       [1, 2, 3, 4],
     ),
-    note(tr`${metrics.caveat} In that test the flood model reached Watch for ${metrics.flood_test.methods.new.levels.watch.floods_caught} of ${metrics.flood_test.test_floods} floods.`),
+    note(tr`Recall is the share of real events from 2014 to 2023 that reached Watch. ${metrics.caveat}`),
   );
 };
 

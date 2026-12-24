@@ -78,6 +78,7 @@ def server_sentences() -> set[str]:
         *replays.LIMITS,
         *outdoors.NOTES,
         *services.simulation_assumptions(everything),
+        *services.simulation_assumptions({"rainfall_24h_mm": 1}),
         *(label for label, _, _ in services.INPUT_DETAILS.values()),
         "Seismic zone",
         "Scenario magnitude",
