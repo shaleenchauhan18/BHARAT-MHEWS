@@ -1,5 +1,5 @@
 import { isConfirmed } from "./alerts.js";
-import { HAZARDS, TIERS, api, el, formatTime, isTooOld, tierFor } from "./api.js";
+import { HAZARDS, TIERS, api, el, formatTime, hasNoRealWeather, isTooOld, tierFor } from "./api.js";
 import { inIndia, nearestZone } from "./reports.js";
 import { language, locale, t, tr } from "./i18n.js";
 import { hazardIcon } from "./icons.js";
@@ -57,6 +57,10 @@ export const createFinder = ({ zones, getFeed, onOpen, outdoors }) => {
       return;
     }
     stopSpeaking();
+    if (hasNoRealWeather(feed)) {
+      byId("area-answer").replaceChildren(el("p", { class: "note", textContent: t("There is no live weather for this area right now. Check IMD for warnings.") }));
+      return;
+    }
     if (isTooOld(feed)) {
       byId("area-answer").replaceChildren(el("p", { class: "note", textContent: t("Connect to the internet to check this area. Old scores could mislead you.") }));
       return;

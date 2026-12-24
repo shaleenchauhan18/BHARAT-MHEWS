@@ -1,4 +1,5 @@
 import hmac
+import json
 import secrets
 import sqlite3
 from collections.abc import AsyncIterator
@@ -7,7 +8,19 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+import httpx
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +29,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime
 
 from backend import config, database, hazard_models, outdoors, replays, services
-from backend.data_sources import FEED_METADATA, get_earthquakes, get_weather
+from backend.data_sources import (
+    FEED_METADATA,
+    Feed,
+    get_earthquakes,
+    get_weather,
+    keep_visitor_weather,
+    weather_for,
+    weather_query,
+)
 from backend.schemas import (
     AlertSeen,
     EarthquakeFeed,
@@ -67,7 +88,7 @@ def allow_origins(application: FastAPI, origins: list[str]) -> None:
             CORSMiddleware,
             allow_origins=origins,
             allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type"],
+            allow_headers=["Content-Type", "X-Weather-Key"],
         )
 
 
@@ -132,22 +153,49 @@ def metadata() -> dict[str, Any]:
     }
 
 
+def choose_weather(x_weather_key: Annotated[str | None, Header(max_length=100)] = None) -> Feed:
+    return weather_for(x_weather_key)
+
+
+Weather = Annotated[Feed, Depends(choose_weather)]
+
+
+@app.get("/api/weather/source")
+def weather_source() -> dict[str, str]:
+    """Where a browser can get the weather itself when this server is refused."""
+    return {"url": str(httpx.URL(config.WEATHER_URL, params=weather_query()))}
+
+
+@app.post("/api/weather", status_code=201)
+async def accept_weather(request: Request) -> dict[str, str]:
+    content = bytearray()
+    async for part in request.stream():
+        content += part
+        if len(content) > config.VISITOR_WEATHER_MAX_BYTES:
+            raise HTTPException(413, "The weather is too large")
+    try:
+        key = await run_in_threadpool(lambda: keep_visitor_weather(json.loads(bytes(content))))
+    except (ValueError, RecursionError) as error:
+        raise HTTPException(422, "The weather could not be used") from error
+    return {"key": key}
+
+
 @app.get("/api/zones")
-def zones(hazard: HazardFilter = HazardFilter.all) -> ZoneFeed:
-    return services.zone_feed(hazard)
+def zones(weather: Weather, hazard: HazardFilter = HazardFilter.all) -> ZoneFeed:
+    return services.zone_feed(hazard, weather, from_visitor=weather.from_visitor)
 
 
 @app.get("/api/zones/{zone_id}/forecast")
-def forecast(zone_id: str) -> ZoneForecast:
+def forecast(zone_id: str, weather: Weather) -> ZoneForecast:
     zone = ZONES_BY_ID.get(zone_id)
     if zone is None:
         raise HTTPException(404, "Unknown zone")
-    return services.zone_forecast(zone)
+    return services.zone_forecast(zone, weather)
 
 
 @app.get("/api/outdoors")
-def outdoor_hours() -> OutdoorFeed:
-    return outdoors.outdoor_feed(get_weather(), datetime.now(UTC).timestamp())
+def outdoor_hours(weather: Weather) -> OutdoorFeed:
+    return outdoors.outdoor_feed(weather, datetime.now(UTC).timestamp())
 
 
 @app.get("/api/replays")
@@ -171,11 +219,11 @@ def earthquakes(
 
 
 @app.post("/api/simulate")
-def simulate(request: SimulationRequest) -> SimulationFeed:
+def simulate(request: SimulationRequest, weather: Weather) -> SimulationFeed:
     unknown = sorted(set(request.zone_ids or []) - set(ZONES_BY_ID))
     if unknown:
         raise HTTPException(422, f"Unknown zones: {', '.join(unknown)}")
-    return services.simulate(request)
+    return services.simulate(request, weather)
 
 
 @app.get("/api/model/metrics")

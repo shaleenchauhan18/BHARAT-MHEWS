@@ -254,8 +254,10 @@ def summarise(zones: list[ZoneRisk]) -> FeedSummary:
     )
 
 
-def zone_feed(hazard: HazardFilter) -> ZoneFeed:
-    weather, earthquakes = get_weather(), get_earthquakes()
+def zone_feed(
+    hazard: HazardFilter, weather: Feed | None = None, from_visitor: bool = False
+) -> ZoneFeed:
+    weather, earthquakes = weather or get_weather(), get_earthquakes()
     now = datetime.now(UTC)
     zones = assess_zones(weather, earthquakes, now.timestamp(), hazard)
     add_local_rain(zones, weather, earthquakes, now)
@@ -267,7 +269,7 @@ def zone_feed(hazard: HazardFilter) -> ZoneFeed:
         feeds={"weather": feed_state(weather), "earthquakes": feed_state(earthquakes)},
         zones=zones,
         alerts=alerts.track_alerts(
-            alerts.build_alerts(zones, hazard, now, reports=reports), now
+            alerts.build_alerts(zones, hazard, now, reports=reports), now, from_visitor
         ),
         disclaimer=config.DISCLAIMER,
     )
@@ -295,8 +297,8 @@ def simulation_assumptions(overrides: dict[str, float]) -> list[str]:
     return notes
 
 
-def simulate(request: SimulationRequest) -> SimulationFeed:
-    weather, earthquakes, now = get_weather(), get_earthquakes(), time.time()
+def simulate(request: SimulationRequest, weather: Feed | None = None) -> SimulationFeed:
+    weather, earthquakes, now = weather or get_weather(), get_earthquakes(), time.time()
     overrides = request.model_dump(exclude={"hazard", "zone_ids"}, exclude_none=True)
     affected = set(request.zone_ids) if request.zone_ids else None
     baseline = {
@@ -327,8 +329,8 @@ def simulate(request: SimulationRequest) -> SimulationFeed:
     )
 
 
-def zone_forecast(zone: Zone) -> ZoneForecast:
-    weather, earthquakes, now = get_weather(), get_earthquakes(), time.time()
+def zone_forecast(zone: Zone, weather: Feed | None = None) -> ZoneForecast:
+    weather, earthquakes, now = weather or get_weather(), get_earthquakes(), time.time()
     series = weather.payload[zone.id]
     start = current_index(series["time"], now) + 1
     indices = range(start, start + FORECAST_HOURS)

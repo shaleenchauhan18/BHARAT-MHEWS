@@ -57,7 +57,9 @@ CAP status is always `Test` or `Exercise`, never `Actual`. The fields follow CAP
 | Basin saturation, slope pore pressure | **Simulated examples.** They do not affect any score | This project |
 | Training data | **Real events**, 2014–2023 | IIT Delhi, NOAA and NASA |
 
-If a live feed fails, the app uses its last saved response, then bundled sample data. Every value is tagged with its source.
+If a live feed fails, the app uses its last saved response. Every value is tagged with its source.
+
+**When the weather service refuses the server,** which can happen on free hosting because many sites share an address, the visitor's browser fetches the weather and sends it for scoring. Those scores are shown only to that visitor. If that fails too, the site says live weather is unavailable and shows no scores.
 
 ## Architecture
 

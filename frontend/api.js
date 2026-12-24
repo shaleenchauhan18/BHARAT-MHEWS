@@ -106,10 +106,61 @@ const request = async (path, options) => {
 const OLDEST_USEFUL_HOURS = 6;
 export const isTooOld = ({ saved_at: savedAt }) => Boolean(savedAt) && Date.now() - new Date(savedAt) > OLDEST_USEFUL_HOURS * 3600000;
 
+// Free hosting can be refused by the weather service, because many sites share one address there.
+// Then this browser fetches the weather itself, and the server scores it for this visitor only.
+const WEATHER_KEEP_MS = 15 * 60 * 1000;
+const WEATHER_RETRY_MS = 60 * 1000;
+const WEATHER_KEY = "mhews-weather-key";
+let weatherKey = null;
+let weatherTime = 0;
+let weatherJob = null;
+try {
+  // A reload within 15 minutes can use the weather this visitor already sent.
+  const saved = JSON.parse(sessionStorage.getItem(WEATHER_KEY));
+  if (saved && Date.now() - saved.time < WEATHER_KEEP_MS) [weatherKey, weatherTime] = [saved.key, saved.time];
+} catch {}
+
+const supplyWeather = async () => {
+  weatherTime = Date.now();
+  weatherKey = null;
+  dispatchEvent(new Event("mhews-weather"));
+  const { url } = await request("/api/weather/source");
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new ApiError(response.status, "weather");
+  const answer = await request("/api/weather", { method: "POST", body: await response.text(), signal: AbortSignal.timeout(30000) });
+  weatherKey = answer.key;
+  try {
+    sessionStorage.setItem(WEATHER_KEY, JSON.stringify({ key: weatherKey, time: weatherTime }));
+  } catch {}
+};
+
+const withKey = (options = {}) => (weatherKey ? { ...options, headers: { ...options.headers, "X-Weather-Key": weatherKey } } : options);
+const weatherStatus = (answer) => answer.feeds?.weather.status ?? answer.source_status;
+
+const weatherRequest = async (path, options) => {
+  if (weatherKey && Date.now() - weatherTime > WEATHER_KEEP_MS) weatherKey = null;
+  const usedKey = weatherKey;
+  const answer = await request(path, withKey(options));
+  if (answer.saved_at || weatherStatus(answer) === "live_api") return answer;
+  const mayTry = usedKey || weatherJob || Date.now() - weatherTime > WEATHER_RETRY_MS || weatherKey;
+  if (!mayTry) return answer;
+  try {
+    if (!weatherKey || weatherKey === usedKey) {
+      weatherJob ??= supplyWeather().finally(() => { weatherJob = null; });
+      await weatherJob;
+    }
+    return await request(path, withKey(options));
+  } catch {
+    return answer;
+  }
+};
+
+export const hasNoRealWeather = (feed) => !feed.simulated && feed.feeds.weather.status === "sample_fallback";
+
 export const api = {
-  zones: (hazard) => request(`/api/zones?hazard=${encodeURIComponent(hazard)}`),
+  zones: (hazard) => weatherRequest(`/api/zones?hazard=${encodeURIComponent(hazard)}`),
   earthquakes: () => request("/api/earthquakes/live"),
-  forecast: (id) => request(`/api/zones/${encodeURIComponent(id)}/forecast`),
+  forecast: (id) => weatherRequest(`/api/zones/${encodeURIComponent(id)}/forecast`),
   metrics: () => request("/api/model/metrics"),
   metadata: () => request("/api/metadata"),
   replays: () => request("/api/replays"),
@@ -118,9 +169,9 @@ export const api = {
   sendReport: (body) => request("/api/reports", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
   sendRain: (body) => request("/api/rain", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
   markSeen: (body) => request("/api/alerts/seen", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
-  outdoors: () => request("/api/outdoors"),
+  outdoors: () => weatherRequest("/api/outdoors"),
   simulate: (body) =>
-    request("/api/simulate", {
+    weatherRequest("/api/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

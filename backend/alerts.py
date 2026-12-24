@@ -136,12 +136,19 @@ def build_alerts(
     return sorted(found, key=lambda alert: (STAGE_ORDER[alert.stage], -alert.score))
 
 
-def track_alerts(alerts: list[Alert], now: datetime) -> list[Alert]:
-    """Add when each alert was first shown, and whether an official has seen it at this level."""
+def track_alerts(
+    alerts: list[Alert], now: datetime, from_visitor: bool = False
+) -> list[Alert]:
+    """Add when each alert was first shown, and whether an official has seen it at this level.
+
+    The log is shared by everyone. With weather from a visitor's browser, only alerts that an
+    official confirmed are logged, so invented weather can never fill it.
+    """
+    logged = [alert for alert in alerts if not from_visitor or alert.confirmed_at]
     log = database.log_alerts(
-        now, [(alert.zone_id, alert.hazard.value, STAGE_RANK[alert.stage]) for alert in alerts]
+        now, [(alert.zone_id, alert.hazard.value, STAGE_RANK[alert.stage]) for alert in logged]
     )
-    for alert in alerts:
+    for alert in logged:
         row = log[alert.zone_id, alert.hazard.value]
         alert.first_shown_at = datetime.fromisoformat(row["first_shown_at"])
         if row["seen_at"] and row["seen_rank"] >= STAGE_RANK[alert.stage]:

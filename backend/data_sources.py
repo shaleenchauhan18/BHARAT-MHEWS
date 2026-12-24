@@ -2,12 +2,15 @@ import hashlib
 import json
 import logging
 import math
+import secrets
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from functools import lru_cache
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -66,6 +69,7 @@ class Feed:
     payload: Any
     status: Provenance
     fetched_at: float | None
+    from_visitor: bool = False
 
     @property
     def fetched_datetime(self) -> datetime | None:
@@ -101,6 +105,12 @@ def request_json(url: str, parameters: dict[str, Any]) -> Any:
     raise RuntimeError("No HTTP attempts were configured")
 
 
+def describe_error(error: Exception) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"HTTP {error.response.status_code} {error.response.text[:160]}"
+    return type(error).__name__
+
+
 def load_feed(
     key: str,
     ttl_seconds: int,
@@ -124,27 +134,27 @@ def load_feed(
                 _last_failure.pop(key, None)
                 return Feed(payload, Provenance.live_api, now)
             except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as error:
-                logger.warning("%s feed unavailable: %s", key, type(error).__name__)
+                logger.warning("%s feed unavailable: %s", key, describe_error(error))
                 _last_failure[key] = now
         if usable_cache:
             return Feed(usable_cache[0], Provenance.cached_api, usable_cache[1])
         return Feed(sample(), Provenance.sample_fallback, None)
 
 
-def fetch_weather() -> dict[str, dict[str, list]]:
-    results = request_json(
-        config.WEATHER_URL,
-        {
-            "latitude": ",".join(str(zone.lat) for zone in ZONES),
-            "longitude": ",".join(str(zone.lon) for zone in ZONES),
-            "hourly": ",".join(FORECAST_VARIABLES),
-            "past_days": 7,
-            "forecast_days": 3,
-            "timeformat": "unixtime",
-            "timezone": "GMT",
-            "wind_speed_unit": "kmh",
-        },
-    )
+def weather_query() -> dict[str, Any]:
+    return {
+        "latitude": ",".join(str(zone.lat) for zone in ZONES),
+        "longitude": ",".join(str(zone.lon) for zone in ZONES),
+        "hourly": ",".join(FORECAST_VARIABLES),
+        "past_days": 7,
+        "forecast_days": 3,
+        "timeformat": "unixtime",
+        "timezone": "GMT",
+        "wind_speed_unit": "kmh",
+    }
+
+
+def arrange_weather(results: list[dict[str, Any]]) -> dict[str, dict[str, list]]:
     if len(results) != len(ZONES):
         raise ValueError("Weather response has the wrong number of zones")
     return {
@@ -154,6 +164,77 @@ def fetch_weather() -> dict[str, dict[str, list]]:
         }
         for zone, result in zip(ZONES, results, strict=True)
     }
+
+
+def fetch_weather() -> dict[str, dict[str, list]]:
+    return arrange_weather(request_json(config.WEATHER_URL, weather_query()))
+
+
+# The widest values a reading can have. Anything outside is refused.
+PLAUSIBLE = {
+    "temperature_2m": (-60, 60),
+    "relative_humidity_2m": (0, 100),
+    "precipitation": (0, 400),
+    "pressure_msl": (850, 1100),
+    "wind_speed_10m": (0, 400),
+    "wind_gusts_10m": (0, 500),
+    "cape": (0, 15000),
+    "soil_moisture_9_to_27cm": (0, 1),
+    "vapour_pressure_deficit": (0, 20),
+    "weather_code": (0, 99),
+    "shortwave_radiation": (0, 1500),
+}
+_visitor_weather: OrderedDict[str, Feed] = OrderedDict()
+_visitor_lock = threading.Lock()
+
+
+def is_reading(value: Any, low: float, high: float) -> bool:
+    if value is None:
+        return True
+    return isinstance(value, int | float) and not isinstance(value, bool) and low <= value <= high
+
+
+def keep_visitor_weather(results: Any) -> str:
+    """Keep weather that a visitor's browser fetched, and return the key that unlocks it.
+
+    Only requests with that key use it, so one visitor can never change what others see.
+    """
+    try:
+        payload = arrange_weather(results)
+        for series in payload.values():
+            hours = len(series["time"])
+            if hours > 400 or any(
+                later - earlier != HOUR for earlier, later in pairwise(series["time"])
+            ):
+                raise ValueError("The times are not hourly")
+            for name, (low, high) in PLAUSIBLE.items():
+                if not all(is_reading(value, low, high) for value in series[name]):
+                    raise ValueError(f"{name} has a value that cannot be real")
+        usable = weather_is_usable(payload)
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError("The weather is not in the expected form") from error
+    if not usable:
+        raise ValueError("The weather does not cover the required period")
+    key = secrets.token_urlsafe(24)
+    with _visitor_lock:
+        _visitor_weather[key] = Feed(
+            payload, Provenance.live_api, time.time(), from_visitor=True
+        )
+        while len(_visitor_weather) > config.VISITOR_WEATHER_LIMIT:
+            _visitor_weather.popitem(last=False)
+    return key
+
+
+def weather_for(key: str | None) -> Feed:
+    """Use the server's own live weather, or else what this visitor's browser sent."""
+    own = get_weather()
+    if own.status == Provenance.live_api or key is None:
+        return own
+    with _visitor_lock:
+        sent = _visitor_weather.get(key)
+    if sent and time.time() - sent.fetched_at < config.VISITOR_WEATHER_SECONDS:
+        return sent
+    return own
 
 
 def current_index(times: list[float], now: float | None = None) -> int:

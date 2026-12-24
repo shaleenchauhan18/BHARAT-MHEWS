@@ -1,5 +1,5 @@
 import { alertSections, isConfirmed } from "./alerts.js";
-import { HAZARDS, SOURCES, TIERS, api, el, formatTime, isTooOld, tierFor, wholeScore } from "./api.js";
+import { HAZARDS, SOURCES, TIERS, api, el, formatTime, hasNoRealWeather, isTooOld, tierFor, wholeScore } from "./api.js";
 import { drawTrajectory } from "./charts.js";
 import { createFinder } from "./finder.js";
 import { createMap, reportPin } from "./map.js";
@@ -59,11 +59,11 @@ const headline = (zones) => {
 const renderLead = () => {
   const { feeds, zones } = state.feed;
   const waiting = state.view === "whatif" && !state.scenario;
-  byId("overview-title").textContent = waiting ? t("What if a disaster struck today?") : isTooOld(state.feed) ? t("These saved scores are too old to use") : headline(zones);
+  byId("overview-title").textContent = waiting ? t("What if a disaster struck today?") : isTooOld(state.feed) ? t("These saved scores are too old to use") : hasNoRealWeather(state.feed) ? t("Live weather is unavailable") : headline(zones);
   const saved = feeds.weather.status === "cached_api" ? t(" Live weather is unavailable, so this uses the last saved reading.") : "";
   const sample = feeds.weather.status === "sample_fallback" ? t(" Live weather is unavailable. These are sample values, not real conditions.") : "";
   byId("overview-note").textContent = {
-    now: tr`Scores for flood, cyclone, landslide, heat, earthquake and wildfire, updated ${formatTime(feeds.weather.fetched_at ?? state.feed.generated_at)}.${saved}${sample}`,
+    now: hasNoRealWeather(state.feed) ? t("We cannot show scores without real weather. This page tries again every five minutes. For warnings, check IMD.") : tr`Scores for flood, cyclone, landslide, heat, earthquake and wildfire, updated ${formatTime(feeds.weather.fetched_at ?? state.feed.generated_at)}.${saved}${sample}`,
     past: t("Move through the 24 hours before a real disaster and see how the risk scores changed."),
     whatif: t("Pick an event to see which places would be hit hardest."),
   }[state.view];
@@ -214,7 +214,7 @@ const render = () => {
   renderLead();
   renderKey();
   renderPlaces();
-  const hidden = isTooOld(state.feed);
+  const hidden = isTooOld(state.feed) || hasNoRealWeather(state.feed);
   document.querySelector(".results").hidden = hidden || (state.view === "whatif" && !state.scenario);
   byId("key").hidden = hidden;
   state.map?.render(hidden ? [] : state.feed.zones);
@@ -451,6 +451,9 @@ const setUpInstall = () => {
 };
 
 const start = async () => {
+  addEventListener("mhews-weather", () => {
+    if (!state.feed) byId("overview-title").textContent = t("Getting live weather…");
+  });
   setUpInstall();
   buildControls();
   applyTheme();
