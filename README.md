@@ -6,7 +6,7 @@
 
 It runs on free hosting, so the first visit after a quiet period can take about a minute.
 
-![The home page: an area check beside a satellite map of India, with photo cards for each place](docs/dashboard.jpg)
+![A walkthrough: checking an area, replaying Cyclone Fani and trying an earthquake](docs/walkthrough.gif)
 
 It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
 
@@ -29,6 +29,24 @@ The map shows NASA satellite pictures: a clear view, today's clouds, or the day 
 The whole site is in English and Hindi. Advice can be read aloud or shared on WhatsApp, always marked as a demo. It can be installed on a phone and opens without a connection.
 
 Anyone can report a hazard or a rain measurement, even while offline. A one- or two-page situation report prints for India or one state.
+
+## Screenshots
+
+**Right now:** check one area, with a satellite map and a photo card for each place
+
+![The home page: an area check beside a satellite map of India, with photo cards for each place](docs/dashboard.jpg)
+
+| Past disasters, with the satellite picture from that day | What if? Trying a cyclone, in dark mode |
+|---|---|
+| ![Cyclone Fani two hours before landfall. Puri is at Take action](docs/past.jpg) | ![An imaginary cyclone puts four east coast places at Take action](docs/whatif.jpg) |
+
+| Photo cards and hazard filters | Working outside, hour by hour |
+|---|---|
+| ![A grid of places with photos, scores and levels](docs/places.jpg) | ![Heat and lightning advice for outdoor work in Puri](docs/outside.jpg) |
+
+| Tested on real disasters | On a phone, in Hindi | Cyclone Fani on a phone |
+|---|---|---|
+| ![The share of real events each model caught, from 2014 to 2023](docs/tests.jpg) | <img src="docs/phone-hi.jpg" alt="The home page in Hindi on a phone" width="240"> | <img src="docs/phone-past.jpg" alt="The Cyclone Fani replay on a phone" width="240"> |
 
 ## How it relates to SACHET
 
