@@ -33,6 +33,8 @@ WEATHER_VARIABLES = (
     "soil_moisture_9_to_27cm",
     "vapour_pressure_deficit",
 )
+OUTDOOR_VARIABLES = ("weather_code", "shortwave_radiation")
+FORECAST_VARIABLES = (*WEATHER_VARIABLES, *OUTDOOR_VARIABLES)
 SAMPLE_EARTHQUAKES = [
     {
         "id": "sample-bhuj-2001",
@@ -135,7 +137,7 @@ def fetch_weather() -> dict[str, dict[str, list]]:
         {
             "latitude": ",".join(str(zone.lat) for zone in ZONES),
             "longitude": ",".join(str(zone.lon) for zone in ZONES),
-            "hourly": ",".join(WEATHER_VARIABLES),
+            "hourly": ",".join(FORECAST_VARIABLES),
             "past_days": 7,
             "forecast_days": 3,
             "timeformat": "unixtime",
@@ -148,7 +150,7 @@ def fetch_weather() -> dict[str, dict[str, list]]:
     return {
         zone.id: {
             "time": result["hourly"]["time"],
-            **{name: result["hourly"][name] for name in WEATHER_VARIABLES},
+            **{name: result["hourly"][name] for name in FORECAST_VARIABLES},
         }
         for zone, result in zip(ZONES, results, strict=True)
     }
@@ -164,7 +166,9 @@ def weather_is_usable(payload: Any) -> bool:
         return False
     for series in payload.values():
         times = series["time"]
-        if not times or any(len(series[name]) != len(times) for name in WEATHER_VARIABLES):
+        if not times or any(
+            len(series.get(name, ())) != len(times) for name in FORECAST_VARIABLES
+        ):
             return False
         index = current_index(times)
         if index < HISTORY_HOURS or index + FORECAST_HOURS >= len(times):
@@ -185,13 +189,14 @@ def sample_weather() -> dict[str, dict[str, list]]:
     payload = {}
     for zone in ZONES:
         normals = load_normals()[zone.id]
-        temperatures = []
+        temperatures, sunlight = [], []
         for moment in times:
             local = datetime.fromtimestamp(moment, IST)
             mean = normals["mean_c"][local.month - 1]
             amplitude = normals["max_c"][local.month - 1] - mean
             phase = math.cos((local.hour + local.minute / 60 - 14.5) * math.pi / 12)
             temperatures.append(round(mean + amplitude * phase, 1))
+            sunlight.append(round(max(0.0, 700 * math.cos((local.hour - 12) * math.pi / 12))))
         size = len(times)
         payload[zone.id] = {
             "time": times,
@@ -202,6 +207,8 @@ def sample_weather() -> dict[str, dict[str, list]]:
             "wind_speed_10m": [8.0] * size,
             "wind_gusts_10m": [16.0] * size,
             "cape": [100.0] * size,
+            "weather_code": [0] * size,
+            "shortwave_radiation": sunlight,
             "soil_moisture_9_to_27cm": [0.25] * size,
             "vapour_pressure_deficit": [
                 round(saturation_vapour_pressure(value) * 0.4, 2) for value in temperatures

@@ -98,6 +98,9 @@ export const api = {
   replay: (id) => request(`/api/replays/${encodeURIComponent(id)}`),
   reports: () => request("/api/reports?limit=200"),
   sendReport: (body) => request("/api/reports", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
+  sendRain: (body) => request("/api/rain", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
+  markSeen: (body) => request("/api/alerts/seen", { method: "POST", body, signal: AbortSignal.timeout(20000) }),
+  outdoors: () => request("/api/outdoors"),
   simulate: (body) =>
     request("/api/simulate", {
       method: "POST",

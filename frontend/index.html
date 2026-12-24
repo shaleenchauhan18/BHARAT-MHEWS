@@ -18,127 +18,162 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to dashboard</a>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
     <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"/><path d="M12 7a5 5 0 0 1 5 5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 21.5A9.5 9.5 0 0 1 2.5 12"/><path d="M12 17a5 5 0 0 1-5-5"/></svg>Bharat-MHEWS</h1>
-    <div class="hazards" id="pills" role="group" aria-label="Filter by hazard"></div>
+    <nav id="nav" aria-label="Main">
+      <a href="#now">Right now</a>
+      <a href="#outside">Working outside</a>
+      <a href="#past">Past disasters</a>
+      <a href="#whatif">What if?</a>
+      <a href="#data">About</a>
+    </nav>
     <div class="bar-tools">
-      <button type="button" class="quiet" id="sync-badge" aria-live="polite">Online</button>
-      <button type="button" class="quiet" id="sitrep-open" disabled>Export report</button>
+      <button type="button" class="quiet" id="sync-badge" aria-live="polite" hidden>Online</button>
       <button type="button" class="icon" id="theme-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="half" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
-      <button type="button" class="primary" id="report-open" disabled>Report a hazard</button>
+      <button type="button" class="primary" id="report-open" disabled>Send a report</button>
     </div>
   </header>
-
-  <div class="sim-banner" id="sim-banner" role="status" hidden>
-    <strong id="banner-title">Simulated scenario</strong>
-    <span id="banner-text">These scores are hypothetical, not current conditions.</span>
-    <button type="button" id="banner-reset">Reset to current conditions</button>
-  </div>
   <div class="error" id="error" role="alert" hidden></div>
 
   <main id="main">
-    <div class="stage">
-      <div class="map-area">
-        <div id="map" role="region" aria-label="Map of monitoring zones. The zone list has the same information."></div>
+    <div class="live" id="page-live">
+      <div class="lead">
+        <h2 id="overview-title">Loading…</h2>
+        <p class="intro" id="overview-note"></p>
 
-        <section class="summary" aria-labelledby="overview-title">
-          <h2 id="overview-title">Loading risk scores…</h2>
-          <p id="overview-note"></p>
-          <div class="cells" id="cells" role="img"></div>
-          <dl class="tiers" id="tiers"></dl>
-          <div class="report-legend" id="report-legend"></div>
-          <p class="feeds" id="feeds"></p>
+        <section id="view-now" aria-label="Check your area">
+          <label class="field" for="area">Check your area</label>
+          <div class="finder">
+            <select id="area"></select>
+            <button type="button" id="area-locate">Use my location</button>
+          </div>
+          <div id="area-answer" aria-live="polite"></div>
         </section>
 
-        <section class="dock" aria-labelledby="replay-title">
-          <div class="dock-head">
-            <h2 id="replay-title">Replay a past disaster</h2>
-            <div class="choices" id="replay-choices" role="group" aria-labelledby="replay-title"></div>
-          </div>
+        <section id="view-past" aria-label="Past disasters" hidden>
+          <div class="choices" id="replay-choices" role="group" aria-label="Choose a disaster"></div>
           <p class="note" id="replay-note" role="status"></p>
           <div id="replay-player" hidden>
-            <div class="replay-controls">
-              <button type="button" class="primary" id="replay-play">Play</button>
-              <label class="replay-slider"><span id="replay-time"></span><input type="range" id="replay-slider" min="0" max="24" step="1" aria-label="Hours before the event"></label>
-              <button type="button" id="replay-exit">Exit</button>
-            </div>
-            <div class="replay-paths" id="replay-paths"></div>
-            <details class="note"><summary>Modelled past weather and synthetic-data models. Not proof of forecasting skill.</summary><ul class="assumptions" id="replay-limits"></ul></details>
+            <label class="replay-slider"><span id="replay-time"></span><input type="range" id="replay-slider" min="0" max="24" step="1" aria-label="Hours before the event"></label>
+            <button type="button" class="primary" id="replay-play">Play</button>
+            <details><summary>How accurate is this?</summary><ul class="points" id="replay-limits"></ul></details>
           </div>
+        </section>
+
+        <section id="view-whatif" aria-label="What if" hidden>
+          <div class="choices" id="presets" role="group" aria-label="Choose an event"></div>
+          <form id="simulator">
+            <label class="scope">Where does it strike? <select id="scope"></select></label>
+            <details><summary>Set your own conditions</summary><div id="controls"></div></details>
+            <button type="reset" id="sim-reset">Start again</button>
+          </form>
+          <details id="assumptions-box" hidden><summary>What this assumes</summary><ul class="points" id="assumptions"></ul></details>
         </section>
       </div>
 
-      <aside class="rail" aria-label="Zones, alerts and simulator">
-        <div class="tabs" id="tabs" role="tablist">
-          <button type="button" role="tab" id="tab-zones" aria-controls="panel-zones" aria-selected="true">Zones</button>
-          <button type="button" role="tab" id="tab-alerts" aria-controls="panel-alerts" aria-selected="false" tabindex="-1">Alerts <span id="alerts-count">0</span></button>
-          <button type="button" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="false" tabindex="-1">Simulator</button>
+      <div class="map-area">
+        <p class="map-label" id="map-label" role="status" hidden></p>
+        <div id="map" role="region" aria-label="Map of the places we watch. The list has the same information."></div>
+        <div class="map-foot">
+          <ul class="key" id="key"></ul>
+          <label id="hazard-label">Show <select id="hazard"></select></label>
         </div>
+      </div>
 
-        <section class="rail-panel" role="tabpanel" id="panel-zones" aria-labelledby="tab-zones">
-          <p class="note" id="queue-note"></p>
-          <ol class="queue" id="queue"></ol>
-        </section>
-
-        <section class="rail-panel" role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" hidden>
-          <p class="note" id="alerts-note"></p>
-          <ol class="queue alerts" id="alerts"></ol>
-          <div id="alert-detail"></div>
-        </section>
-
-        <section class="rail-panel" role="tabpanel" id="panel-simulator" aria-labelledby="tab-simulator" hidden>
-          <p class="note">Move a slider and the map recalculates. Anything you leave alone stays at its current reading.</p>
-          <div class="choices" id="presets" role="group" aria-label="Scenario presets"></div>
-          <form id="simulator">
-            <label class="scope">Apply to <select id="scope"></select></label>
-            <div id="controls"></div>
-            <button type="reset" id="sim-reset">Reset scenario</button>
-          </form>
-          <ul class="assumptions" id="assumptions"></ul>
-        </section>
-      </aside>
-    </div>
-
-    <div class="band split outlook">
-      <section aria-labelledby="trajectory-title">
-        <div class="inline-head">
-          <h2 id="trajectory-title">Next 24 hours in</h2>
-          <select id="trajectory-zone" aria-label="Zone"></select>
-        </div>
-        <p class="note" id="trajectory-note"></p>
-        <div class="chart"><canvas id="trajectory-chart" role="img" aria-labelledby="trajectory-title"></canvas></div>
-      </section>
-      <section aria-labelledby="dominant-title">
-        <h2 id="dominant-title">What leads the risk</h2>
-        <p class="note">Zones where each hazard scores highest</p>
-        <ul class="bars" id="dominant"></ul>
+      <section class="results" aria-labelledby="results-title">
+        <h3 id="results-title">Places we watch</h3>
+        <ol class="places" id="queue"></ol>
+        <button type="button" id="queue-more" hidden></button>
+        <p class="fine"><button type="button" class="link" id="sitrep-open" disabled>Print a situation report</button></p>
       </section>
     </div>
 
-    <div class="band split evidence">
-      <section aria-labelledby="quakes-title">
-        <h2 id="quakes-title">Recent earthquakes</h2>
+    <div class="data-page" id="page-outside" hidden>
+      <h2 id="outside-title">Loading…</h2>
+      <p class="intro">Heat and lightning, hour by hour, for farm, building and delivery work.</p>
+      <div class="finder outside-picker">
+        <label class="field" for="outside-area">Where are you working?</label>
+        <select id="outside-area"></select>
+      </div>
+      <ol class="hours" id="outside-hours"></ol>
+      <p class="note" id="outside-note" role="status"></p>
+
+      <section>
+        <h3>Thunderstorms in the next 24 hours</h3>
+        <p id="outside-storms"></p>
+      </section>
+
+      <div class="advice">
+        <section>
+          <h3>If you hear thunder</h3>
+          <ul class="points">
+            <li>Go into a solid building or a closed car. Do not shelter under a tree or a metal sheet roof.</li>
+            <li>Leave water and wet fields. Move to dry ground.</li>
+            <li>Let go of metal tools. Stay away from tractors, fences and power lines.</li>
+            <li>No shelter? Crouch low with your feet together and your head down. Do not lie flat. Spread out if you are in a group.</li>
+            <li>Wait 30 minutes after the last thunder before going back.</li>
+          </ul>
+          <p>It is safe to touch someone struck by lightning. Call <a href="tel:112">112</a>, and start CPR if they are not breathing.</p>
+        </section>
+        <section>
+          <h3>When it is hot</h3>
+          <ul class="points">
+            <li>Do heavy work in the cooler hours.</li>
+            <li>Drink a cup of water every 15 to 20 minutes, even if you are not thirsty.</li>
+            <li>Rest often in the shade. Work in pairs and watch each other.</li>
+            <li>Take it slowly for the first week if you are new to the heat.</li>
+          </ul>
+          <p>Confusion, fainting or very hot skin can be heatstroke. Call <a href="tel:112">112</a>, move the person to shade and cool them with water.</p>
+        </section>
+      </div>
+      <p class="note">Lightning advice is from the <a href="https://mausam.imd.gov.in/ahmedabad/docs/thunderstorm-en.pdf">India Meteorological Department</a>. Heat limits are from <a href="https://www.cdc.gov/niosh/docs/2016-106/">NIOSH</a>.</p>
+      <details><summary>How this is worked out</summary><ul class="points" id="outside-method"></ul></details>
+    </div>
+
+    <div class="data-page" id="page-data" hidden>
+      <h2>About the data</h2>
+      <p class="intro">What is real, what is simulated, and how far you can trust the scores.</p>
+
+      <section>
+        <h3>How a score works</h3>
+        <p>Each place gets a score from 0 to 100 for six hazards. The highest one mostly decides its level.</p>
+        <ul class="levels" id="levels"></ul>
+      </section>
+
+      <section>
+        <h3>Where the information comes from</h3>
+        <div class="scroll"><table class="words"><tbody>
+          <tr><td>Weather</td><td>Live, from the Open-Meteo weather model</td></tr>
+          <tr><td>Earthquakes</td><td>Live, from USGS</td></tr>
+          <tr><td>Local rain readings</td><td>Sent by visitors. Only readings from officials can raise an alert</td></tr>
+          <tr><td>Past disasters</td><td>Real archive weather, scored by today's models</td></tr>
+          <tr><td>River and slope sensors</td><td>Simulated. No physical sensors exist</td></tr>
+          <tr><td>Training data</td><td>Synthetic. No real disaster records were used</td></tr>
+        </tbody></table></div>
+        <p class="note" id="feeds"></p>
+      </section>
+
+      <section>
+        <h3>How well the models do</h3>
+        <p id="metrics-note"></p>
+        <div class="scroll"><table>
+          <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
+          <tbody id="metrics"></tbody>
+        </table></div>
+      </section>
+
+      <section>
+        <h3>Recent earthquakes</h3>
         <p class="note" id="quakes-note"></p>
         <ol class="quakes" id="quakes"></ol>
-      </section>
-      <section aria-labelledby="metrics-title">
-        <h2 id="metrics-title">How the models perform</h2>
-        <p class="note" id="metrics-note"></p>
-        <div class="scroll">
-          <table>
-            <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
-            <tbody id="metrics"></tbody>
-          </table>
-        </div>
       </section>
     </div>
   </main>
 
-  <footer class="band">
-    <p id="disclaimer">A demonstration, not an official warning service.</p>
-    <p>For real alerts, follow IMD, NCS, INCOIS, CWC and NDMA. In an emergency, call 112.</p>
-    <p class="sources">Weather from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes from <a href="https://earthquake.usgs.gov/">USGS</a>. Basin saturation and slope pore pressure are simulated sensors. Main map from Natural Earth's India-perspective outline, not certified by the Survey of India. The report form uses OpenStreetMap.</p>
+  <footer>
+    <p id="disclaimer"><strong>This is a demonstration, not an official warning service.</strong> For real alerts, follow <a href="https://sachet.ndma.gov.in/">SACHET</a> and IMD. In an emergency, call <a href="tel:112">112</a>.</p>
+    <p class="sources">Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes: <a href="https://earthquake.usgs.gov/">USGS</a>. Map: Natural Earth's India-perspective outline, not certified by the Survey of India.</p>
   </footer>
 
   <dialog id="drawer" aria-labelledby="drawer-title">
@@ -154,25 +189,35 @@
 
   <dialog id="report-dialog" class="modal" aria-labelledby="report-title">
     <div class="drawer-head">
-      <h2 id="report-title">Report a hazard</h2>
+      <h2 id="report-title">Send a report</h2>
       <button type="button" id="report-close">Close</button>
     </div>
     <p class="advisory">In danger now? Call 112. This demo does not alert emergency services.</p>
     <form id="report-form">
-      <label>Hazard <select name="hazard" required></select></label>
-      <label>Severity <select name="severity" required></select></label>
-      <label class="wide">Monitoring zone <select name="zone_id" required></select></label>
+      <fieldset class="wide kinds">
+        <legend>What do you want to report?</legend>
+        <label><input type="radio" name="kind" value="hazard" checked> Something dangerous</label>
+        <label><input type="radio" name="kind" value="rain"> How much rain fell</label>
+      </fieldset>
+      <label class="wide" data-kind="rain" hidden>Rain in the last 24 hours, in millimetres <input name="rain_mm" type="number" min="0" max="1000" step="any" inputmode="decimal"></label>
+      <p class="note wide" data-kind="rain" hidden>No rain gauge? Leave a container with straight sides in the open, away from trees and roofs. Measure the depth of the water with a ruler.</p>
+      <label data-kind="hazard">What is happening? <select name="hazard" required></select></label>
+      <label>Nearest place <select name="zone_id" required></select></label>
+      <button type="button" class="wide" id="report-locate">Use my location</button>
       <div class="wide">
         <div id="report-map" role="region" aria-label="Map to place the report pin. You can also type the latitude and longitude."></div>
         <p class="note" id="report-place" role="status">Tap the map or drag the pin.</p>
       </div>
+      <label class="wide" data-kind="hazard">Describe it <textarea name="description" rows="3" minlength="5" maxlength="1000" required></textarea></label>
+      <label class="wide" data-kind="hazard">Photo (optional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <details class="wide" id="report-more"><summary>More options</summary>
+      <div class="more">
+      <label class="wide" data-kind="hazard">Severity <select name="severity" required></select></label>
       <label>Latitude <input name="lat" type="number" min="6" max="37.5" step="any" required></label>
       <label>Longitude <input name="lon" type="number" min="68" max="97.5" step="any" required></label>
-      <button type="button" class="wide" id="report-locate">Use my location</button>
-      <label class="wide">What do you see? <textarea name="description" rows="3" minlength="5" maxlength="1000" required></textarea></label>
-      <label class="wide">Photo (optional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <label class="wide check"><input name="official" type="checkbox"> I am a field official</label>
       <label class="wide" id="report-code" hidden>Field official code <input name="code" type="password" autocomplete="off"></label>
+      </div></details>
       <p class="wide form-message" id="report-message" role="alert" hidden></p>
       <button type="button" class="wide" id="report-no-photo" hidden>Save without the photo</button>
       <button type="submit" class="wide primary" id="report-submit">Send report</button>

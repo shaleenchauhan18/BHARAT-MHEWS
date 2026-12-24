@@ -15,13 +15,16 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime
 
-from backend import config, database, ml_model, replays, services
+from backend import config, database, ml_model, outdoors, replays, services
 from backend.data_sources import FEED_METADATA, get_earthquakes, get_weather
 from backend.schemas import (
+    AlertSeen,
     EarthquakeFeed,
     Hazard,
     HazardFilter,
+    OutdoorFeed,
     Provenance,
+    RainReading,
     Replay,
     ReplayList,
     Report,
@@ -33,6 +36,13 @@ from backend.schemas import (
     ZoneForecast,
 )
 from backend.zones import ZONES, ZONES_BY_ID
+
+Latitude = Annotated[
+    float, Form(ge=config.INDIA_BOUNDS["south"], le=config.INDIA_BOUNDS["north"])
+]
+Longitude = Annotated[
+    float, Form(ge=config.INDIA_BOUNDS["west"], le=config.INDIA_BOUNDS["east"])
+]
 
 
 @asynccontextmanager
@@ -133,6 +143,11 @@ def forecast(zone_id: str) -> ZoneForecast:
     return services.zone_forecast(zone)
 
 
+@app.get("/api/outdoors")
+def outdoor_hours() -> OutdoorFeed:
+    return outdoors.outdoor_feed(get_weather(), datetime.now(UTC).timestamp())
+
+
 @app.get("/api/replays")
 def replay_list() -> ReplayList:
     return ReplayList(replays=list(replays.SCENARIOS.values()))
@@ -213,13 +228,70 @@ def check_official_code(code: str) -> None:
         raise HTTPException(403, "The field official code is not correct")
 
 
+def check_submission(
+    zone_id: str | None, observed_at: datetime | None, official_code: str | None
+) -> None:
+    if official_code is not None:
+        check_official_code(official_code)
+    if zone_id is not None and zone_id not in ZONES_BY_ID:
+        raise HTTPException(422, "Unknown zone")
+    latest = datetime.now(UTC) + timedelta(seconds=config.CLOCK_SKEW_SECONDS)
+    if observed_at is not None and observed_at > latest:
+        raise HTTPException(422, "The report time is in the future. Check the device clock")
+
+
+@app.post("/api/rain", status_code=201)
+def create_rain_reading(
+    rain_mm: Annotated[float, Form(ge=0, le=config.RAIN_READING_MAX_MM)],
+    lat: Latitude,
+    lon: Longitude,
+    zone_id: Annotated[str | None, Form()] = None,
+    client_id: Annotated[UUID | None, Form()] = None,
+    observed_at: Annotated[AwareDatetime | None, Form()] = None,
+    official_code: Annotated[str | None, Form(max_length=200)] = None,
+) -> RainReading:
+    check_submission(zone_id, observed_at, official_code)
+    row = database.add_rain_reading(
+        zone_id=zone_id or services.nearest_zone({"lat": lat, "lon": lon})[0].id,
+        lat=lat,
+        lon=lon,
+        rain_mm=rain_mm,
+        official=official_code is not None,
+        client_id=str(client_id) if client_id else None,
+        observed_at=observed_at,
+    )
+    distance = services.rain_distance_km(row)
+    return RainReading(
+        id=row["id"],
+        zone_id=row["zone_id"],
+        rain_mm=row["rain_mm"],
+        official=bool(row["official"]),
+        distance_km=round(distance, 1),
+        used=distance <= config.RAIN_READING_RADIUS_KM,
+        observed_at=row["observed_at"],
+    )
+
+
+@app.post("/api/alerts/seen")
+def mark_alert_seen(
+    zone_id: Annotated[str, Form()],
+    hazard: Annotated[Hazard, Form()],
+    official_code: Annotated[str, Form(max_length=200)],
+) -> AlertSeen:
+    check_official_code(official_code)
+    now = datetime.now(UTC)
+    if not database.mark_alert_seen(zone_id, hazard.value, now):
+        raise HTTPException(404, "There is no current alert for this place and hazard")
+    return AlertSeen(zone_id=zone_id, hazard=hazard, seen_at=now)
+
+
 @app.post("/api/reports", status_code=201)
 def create_report(
     response: Response,
     hazard: Annotated[Hazard, Form()],
     description: Annotated[str, Form(max_length=1000)],
-    lat: Annotated[float, Form(ge=config.INDIA_BOUNDS["south"], le=config.INDIA_BOUNDS["north"])],
-    lon: Annotated[float, Form(ge=config.INDIA_BOUNDS["west"], le=config.INDIA_BOUNDS["east"])],
+    lat: Latitude,
+    lon: Longitude,
     zone_id: Annotated[str | None, Form()] = None,
     severity: Annotated[Severity, Form()] = Severity.moderate,
     client_id: Annotated[UUID | None, Form()] = None,
@@ -231,13 +303,7 @@ def create_report(
     if report_key and (existing := database.find_report(report_key)):
         response.status_code = 200
         return to_report(existing)
-    if official_code is not None:
-        check_official_code(official_code)
-    if zone_id is not None and zone_id not in ZONES_BY_ID:
-        raise HTTPException(422, "Unknown zone")
-    latest = datetime.now(UTC) + timedelta(seconds=config.CLOCK_SKEW_SECONDS)
-    if observed_at is not None and observed_at > latest:
-        raise HTTPException(422, "The report time is in the future. Check the device clock")
+    check_submission(zone_id, observed_at, official_code)
     text = description.strip()
     if len(text) < 5:
         raise HTTPException(422, "Description must have at least 5 characters")

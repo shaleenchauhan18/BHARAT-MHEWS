@@ -2,7 +2,7 @@
 
 **An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
-![The dashboard replaying the June 2013 Uttarakhand disaster](docs/dashboard.png)
+![The home page, showing a check of one area beside the map of India](docs/dashboard.png)
 
 It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
 
@@ -10,13 +10,19 @@ It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 2
 
 ## What it does
 
-- **Risk map and priority queue** for all hazards together or one at a time
-- **Alert feed** that moves from Watch to Alert to Take action
-- **Field reports** from citizens and officials, with a map pin and optional photo, queued while offline
-- **SMS previews** in English, Hindi, Tamil, Bengali and Assamese
-- **Historical replay** of Cyclone Fani (2019), the Uttarakhand disaster (2013) and the North India heatwave (2024)
-- **Scenario simulator** for rain, temperature, wind, soil moisture and earthquake magnitude
-- **Situation report** for India or one state, as a 1–2 page PDF
+Each page answers one question:
+
+| Page | Question |
+|---|---|
+| **Right now** | Is my area at risk, and what should I do? |
+| **Working outside** | Which hours are too hot or stormy for farm, building or delivery work? |
+| **Past disasters** | How did the scores change before Cyclone Fani (2019), the Uttarakhand disaster (2013) and the North India heatwave (2024)? |
+| **What if?** | Which places would a cyclone, extreme rain, severe heat or an earthquake hit hardest? |
+| **About** | What is real, what is simulated, and how good are the models? |
+
+Selecting a place shows its alerts with advice, an SMS preview in English, Hindi, Tamil, Bengali and Assamese, its scores and the next 24 hours.
+
+Anyone can report a hazard or a rain measurement, even while offline. A one- or two-page situation report prints for India or one state.
 
 ## How it relates to SACHET
 
@@ -68,7 +74,7 @@ flowchart LR
         DB[(SQLite)]
     end
     subgraph Browser["Browser dashboard"]
-        UI[Map, queue and alert feed]
+        UI[Area check, map and alerts]
         QU[Offline report queue]
         PDF[Situation report PDF]
     end
@@ -100,6 +106,20 @@ Each hazard scores 0–100. The composite is `max + 0.15 × second × (100 − m
 | 75–100 | Red | Take action |
 
 An alert counts as confirmed only when an official reports the same hazard and zone within 24 hours and 100 km. Unverified alerts are never hidden or lowered.
+
+## Lightning, heat and local rain
+
+**Lightning** is *likely* when the weather model forecasts a thunderstorm, and *possible* when it forecasts rain with high storm energy (CAPE of 1,000 J/kg or more). The second rule is this project's own and has not been checked against real strikes. Safety advice follows the [India Meteorological Department](https://mausam.imd.gov.in/ahmedabad/docs/thunderstorm-en.pdf).
+
+**Heat** uses an estimated wet-bulb globe temperature from [Ono and Tonouchi (2014)](https://www.jstage.jst.go.jp/article/seikisho/50/4/50_147/_article/-char/en), which was fitted to Japanese cities. The limits come from the [NIOSH (2016)](https://www.cdc.gov/niosh/docs/2016-106/) formula: 26.6 °C for heavy work and 30.8 °C for light work, for healthy workers used to the heat.
+
+**Local rain** readings within 30 km and 24 hours are used to rescore flood and landslide risk.
+
+- Volunteer readings show what the risk would be, but never raise an alert.
+- An official reading can raise a confirmed alert.
+- Each live alert shows when it first appeared and whether an official has marked it as seen. If the alert becomes more serious, it must be marked again.
+
+Lightning and working heat sit beside the six hazard scores and do not change them.
 
 ## Model metrics
 
@@ -163,6 +183,9 @@ The models are trained during the build. If they are missing, unreadable or out 
 | `GET /api/zones?hazard=all` | Zones ranked by risk, with alerts |
 | `GET /api/zones/{zone_id}/forecast` | Next 24 hours for one zone |
 | `POST /api/simulate` | Recalculate risk for a scenario |
+| `GET /api/outdoors` | Heat and lightning for the next 24 hours |
+| `POST /api/rain` | Send a rain reading |
+| `POST /api/alerts/seen` | An official marks an alert as seen |
 | `GET /api/earthquakes/live` | Recent earthquakes |
 | `GET /api/replays`, `GET /api/replays/{id}` | Past events, with 25 hourly frames each |
 | `POST /api/reports`, `GET /api/reports` | Citizen and official reports |
@@ -172,6 +195,7 @@ The models are trained during the build. If they are missing, unreadable or out 
 ## Before any real use
 
 - Train on labelled historical events and have experts validate the results.
+- Have occupational health and weather experts check the heat and lightning rules.
 - Have fluent speakers review the translations in `backend/data/messages.json`.
 - Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
 - Strip photo metadata on the server. The form removes it, but photos sent straight to the API keep it.

@@ -2,6 +2,7 @@ import math
 import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from statistics import median
 from typing import Any
 
 from backend import alerts, config, database, hazards
@@ -21,6 +22,7 @@ from backend.schemas import (
     ForecastPoint,
     HazardFilter,
     InputValue,
+    LocalRain,
     Provenance,
     SimulatedZoneRisk,
     SimulationFeed,
@@ -29,7 +31,7 @@ from backend.schemas import (
     ZoneForecast,
     ZoneRisk,
 )
-from backend.zones import ZONES, Zone
+from backend.zones import ZONES, ZONES_BY_ID, Zone
 
 INPUT_DETAILS = {
     "rain_24h_mm": ("Rainfall, 24h", "mm", "weather"),
@@ -196,6 +198,47 @@ def assess_moments(
     ]
 
 
+def add_local_rain(
+    zones: list[ZoneRisk], weather: Feed, earthquakes: Feed, now: datetime
+) -> None:
+    """Rescore flood and landslide with rain measured near each zone in the last 24 hours."""
+    nearby: dict[str, list[Any]] = {}
+    for row in database.rain_since(now - timedelta(hours=config.RAIN_READING_HOURS)):
+        if rain_distance_km(row) <= config.RAIN_READING_RADIUS_KM:
+            nearby.setdefault(row["zone_id"], []).append(row)
+    for zone in zones:
+        rows = nearby.get(zone.id)
+        if not rows:
+            continue
+        official = [row for row in rows if row["official"]]
+        used = official or rows
+        # The newest official reading counts. Volunteer readings use the median, so that one
+        # mistake among several does not decide the result.
+        rain = official[0]["rain_mm"] if official else median(row["rain_mm"] for row in rows)
+        rescored = assess_moments(
+            weather,
+            earthquakes,
+            [now.timestamp()],
+            HazardFilter.all,
+            (ZONES_BY_ID[zone.id],),
+            {"rainfall_24h_mm": rain},
+        )[0][0]
+        model_rain = zone.inputs["rain_24h_mm"].value
+        zone.local_rain = LocalRain(
+            official=bool(official),
+            rain_mm=round(rain, 1),
+            readings=len(used),
+            latest_at=used[0]["observed_at"],
+            model_rain_mm=model_rain if isinstance(model_rain, float) else None,
+            scores={name: rescored.scores[name] for name in ("flood", "landslide")},
+        )
+
+
+def rain_distance_km(row: Any) -> float:
+    zone = ZONES_BY_ID[row["zone_id"]]
+    return hazards.distance_km(zone.lat, zone.lon, row["lat"], row["lon"])
+
+
 def summarise(zones: list[ZoneRisk]) -> FeedSummary:
     tiers = Counter(zone.tier.value for zone in zones)
     dominant = Counter(zone.dominant_hazard.value for zone in zones)
@@ -212,6 +255,7 @@ def zone_feed(hazard: HazardFilter) -> ZoneFeed:
     weather, earthquakes = get_weather(), get_earthquakes()
     now = datetime.now(UTC)
     zones = assess_zones(weather, earthquakes, now.timestamp(), hazard)
+    add_local_rain(zones, weather, earthquakes, now)
     reports = database.reports_since(now - timedelta(hours=config.CONFIRMATION_HOURS))
     return ZoneFeed(
         generated_at=now,
@@ -219,7 +263,9 @@ def zone_feed(hazard: HazardFilter) -> ZoneFeed:
         summary=summarise(zones),
         feeds={"weather": feed_state(weather), "earthquakes": feed_state(earthquakes)},
         zones=zones,
-        alerts=alerts.build_alerts(zones, hazard, now, reports=reports),
+        alerts=alerts.track_alerts(
+            alerts.build_alerts(zones, hazard, now, reports=reports), now
+        ),
         disclaimer=config.DISCLAIMER,
     )
 

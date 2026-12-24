@@ -22,6 +22,15 @@ const table = (headings, rows, numeric = []) => {
   );
 };
 
+const withOfficialRain = (zone) => {
+  if (!zone.local_rain?.official) return zone;
+  const scores = { ...zone.scores };
+  for (const [hazard, score] of Object.entries(zone.local_rain.scores)) scores[hazard] = Math.max(scores[hazard], score);
+  const [first, second] = Object.values(scores).sort((a, b) => b - a);
+  const dominant = Object.keys(scores).reduce((best, hazard) => (scores[hazard] > scores[best] ? hazard : best));
+  return { ...zone, scores, composite: first + (0.15 * second * (100 - first)) / 100, dominant_hazard: dominant };
+};
+
 const zoneScores = (zones, hazard, tier) =>
   zones
     .filter((zone) => tierFor(zone.scores[hazard]) === tier)
@@ -70,6 +79,7 @@ const weatherSection = (zones, feed) => {
     highest("rain_24h_mm", "Most rain in 24h", "mm"),
     highest("temperature_c", "Highest temperature", "°C"),
     highest("wind_gust_kmh", "Strongest gust", "km/h"),
+    ...zones.filter((zone) => zone.local_rain).slice(0, 4).map(({ name, local_rain: rain }) => `Rain measured at ${name}: ${rain.rain_mm} mm in 24h, ${rain.official ? "official" : "volunteers, not checked"}`),
   ];
   return section("Weather notes", note(`${SOURCES[status]} data, Open-Meteo${fetched ? `, ${formatTime(fetched)} IST` : ""}${feed.simulated ? ", with scenario values applied" : ""}`), el("ul", {}, ...lines.map((textContent) => el("li", { textContent }))));
 };
@@ -143,7 +153,7 @@ export const createSituationReport = (state) => {
   let pageTitle = document.title;
 
   const zonesFor = (area) =>
-    state.feed.zones.filter((zone) => !area || zone.state === area).sort((a, b) => b.composite - a.composite);
+    state.feed.zones.filter((zone) => !area || zone.state === area).map(withOfficialRain).sort((a, b) => b.composite - a.composite);
 
   const describe = () => {
     const count = zonesFor(scope.value).length;

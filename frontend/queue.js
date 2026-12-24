@@ -2,7 +2,9 @@ import { ApiError, api } from "./api.js";
 
 const KEY = "mhews-report-queue";
 const RETRY_MS = 30 * 1000;
-const FIELDS = ["client_id", "observed_at", "zone_id", "hazard", "severity", "description", "lat", "lon"];
+const SHARED = ["client_id", "observed_at", "zone_id", "lat", "lon"];
+const FIELDS = { hazard: [...SHARED, "hazard", "severity", "description"], rain: [...SHARED, "rain_mm"] };
+const kindOf = (item) => item.kind ?? "hazard";
 
 export class StorageError extends Error {}
 
@@ -10,10 +12,15 @@ const canRetry = (error) => !(error instanceof ApiError) || error.status === 408
 
 const toForm = async (item, code) => {
   const form = new FormData();
-  FIELDS.forEach((field) => form.append(field, item[field]));
+  FIELDS[kindOf(item)].forEach((field) => form.append(field, item[field]));
   if (item.official) form.append("official_code", code);
   if (item.photo) form.append("photo", await (await fetch(item.photo)).blob(), "photo.jpg");
   return form;
+};
+
+const send = async (item, code) => {
+  const form = await toForm(item, code);
+  return kindOf(item) === "rain" ? api.sendRain(form) : api.sendReport(form);
 };
 
 export const createQueue = ({ onChange, onSent }) => {
@@ -62,7 +69,7 @@ export const createQueue = ({ onChange, onSent }) => {
     for (const item of items()) {
       if (item.error || needsCode(item)) continue;
       try {
-        await api.sendReport(await toForm(item, code));
+        await send(item, code);
         remove(item.client_id);
         sent += 1;
       } catch (error) {
@@ -100,7 +107,7 @@ export const createQueue = ({ onChange, onSent }) => {
   const submit = async (item, officialCode) => {
     if (item.official) code = officialCode;
     try {
-      await api.sendReport(await toForm(item, code));
+      await send(item, code);
     } catch (error) {
       if (!canRetry(error)) {
         if (error.status === 403) code = "";

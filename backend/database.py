@@ -3,7 +3,7 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from backend import config
@@ -23,6 +23,27 @@ CREATE TABLE IF NOT EXISTS reports (
     photo_name TEXT,
     status TEXT NOT NULL DEFAULT 'unverified',
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rain_readings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    zone_id TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL,
+    rain_mm REAL NOT NULL,
+    official INTEGER NOT NULL,
+    client_id TEXT UNIQUE,
+    observed_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_log (
+    zone_id TEXT NOT NULL,
+    hazard TEXT NOT NULL,
+    stage_rank INTEGER NOT NULL,
+    first_shown_at TEXT NOT NULL,
+    last_shown_at TEXT NOT NULL,
+    seen_at TEXT,
+    seen_rank INTEGER,
+    PRIMARY KEY (zone_id, hazard)
 );
 """
 REPORT_COLUMNS = {
@@ -131,6 +152,82 @@ def reports_since(moment: datetime) -> list[sqlite3.Row]:
             "SELECT * FROM reports WHERE observed_at >= ? ORDER BY observed_at DESC",
             (timestamp(moment),),
         ).fetchall()
+
+
+def add_rain_reading(
+    *,
+    zone_id: str,
+    lat: float,
+    lon: float,
+    rain_mm: float,
+    official: bool,
+    client_id: str | None,
+    observed_at: datetime | None,
+) -> sqlite3.Row:
+    """Store a reading. A repeated client_id returns the reading that is already stored."""
+    now = datetime.now(UTC)
+    with connect() as connection:
+        connection.execute(
+            "INSERT INTO rain_readings "
+            "(zone_id, lat, lon, rain_mm, official, client_id, observed_at, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (client_id) DO NOTHING",
+            (
+                zone_id,
+                lat,
+                lon,
+                rain_mm,
+                int(official),
+                client_id,
+                timestamp(observed_at or now),
+                timestamp(now),
+            ),
+        )
+        if client_id:
+            return connection.execute(
+                "SELECT * FROM rain_readings WHERE client_id = ?", (client_id,)
+            ).fetchone()
+        return connection.execute(
+            "SELECT * FROM rain_readings WHERE id = last_insert_rowid()"
+        ).fetchone()
+
+
+def rain_since(moment: datetime) -> list[sqlite3.Row]:
+    with connect() as connection:
+        return connection.execute(
+            "SELECT * FROM rain_readings WHERE observed_at >= ? ORDER BY observed_at DESC, id DESC",
+            (timestamp(moment),),
+        ).fetchall()
+
+
+def log_alerts(
+    now: datetime, alerts: list[tuple[str, str, int]]
+) -> dict[tuple[str, str], sqlite3.Row]:
+    """Record when each live alert was first shown. A gap starts a new, unseen episode."""
+    if not alerts:
+        return {}
+    oldest = timestamp(now - timedelta(hours=config.ALERT_EPISODE_HOURS))
+    with connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("DELETE FROM alert_log WHERE last_shown_at < ?", (oldest,))
+        connection.executemany(
+            "INSERT INTO alert_log (zone_id, hazard, stage_rank, first_shown_at, last_shown_at) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (zone_id, hazard) DO UPDATE SET "
+            "stage_rank = excluded.stage_rank, last_shown_at = excluded.last_shown_at",
+            [(*alert, timestamp(now), timestamp(now)) for alert in alerts],
+        )
+        rows = connection.execute("SELECT * FROM alert_log").fetchall()
+    return {(row["zone_id"], row["hazard"]): row for row in rows}
+
+
+def mark_alert_seen(zone_id: str, hazard: str, now: datetime) -> bool:
+    oldest = timestamp(now - timedelta(hours=config.ALERT_EPISODE_HOURS))
+    with connect() as connection:
+        cursor = connection.execute(
+            "UPDATE alert_log SET seen_at = ?, seen_rank = stage_rank "
+            "WHERE zone_id = ? AND hazard = ? AND last_shown_at >= ?",
+            (timestamp(now), zone_id, hazard, oldest),
+        )
+        return cursor.rowcount == 1
 
 
 def list_reports(hazard: str | None, limit: int) -> list[sqlite3.Row]:

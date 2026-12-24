@@ -8,10 +8,10 @@ const CONTROLS = [
   { key: "seismic_magnitude", label: "Earthquake magnitude", unit: "M", min: 3, max: 9, step: 0.1, start: 3 },
 ];
 const PRESETS = [
-  { label: "Cloudburst", values: { rainfall_24h_mm: 250, soil_moisture: 0.45 } },
-  { label: "Cyclone landfall", values: { rainfall_24h_mm: 200, wind_speed_kmh: 140 } },
-  { label: "Heatwave", values: { temperature_c: 46 } },
-  { label: "M7 earthquake", values: { seismic_magnitude: 7 } },
+  { label: "Cyclone on the east coast", region: "East Coast", values: { rainfall_24h_mm: 200, wind_speed_kmh: 140 } },
+  { label: "Extreme rain on the west coast", region: "West Coast", values: { rainfall_24h_mm: 250, soil_moisture: 0.45 } },
+  { label: "Severe heat on the Ganga plain", region: "Gangetic Plain", values: { temperature_c: 46 } },
+  { label: "Magnitude 7 earthquake in the Himalaya", region: "Himalaya", values: { seismic_magnitude: 7 } },
 ];
 
 export const createSimulator = (onChange) => {
@@ -20,12 +20,13 @@ export const createSimulator = (onChange) => {
   const holder = document.getElementById("controls");
   const active = new Map();
   let timer;
+  const presetButtons = new Map();
 
   const inputs = CONTROLS.map((control) => {
     const input = el("input", { type: "range", id: `sim-${control.key}` });
     Object.assign(input, { min: control.min, max: control.max, step: control.step });
     input.value = control.start;
-    const output = el("output", { textContent: "Current" });
+    const output = el("output", { textContent: "As it is now" });
     output.htmlFor = input.id;
     const row = el("div", { class: "control" }, el("div", {}, el("label", { htmlFor: input.id, textContent: control.label }), output), input);
     input.addEventListener("input", () => {
@@ -38,10 +39,14 @@ export const createSimulator = (onChange) => {
   });
 
   const refresh = () => {
+    for (const [{ values }, button] of presetButtons) {
+      const names = Object.keys(values);
+      button.setAttribute("aria-pressed", String(names.length === active.size && names.every((name) => active.get(name) === values[name])));
+    }
     for (const { control, input, output, row } of inputs) {
       const isActive = active.has(control.key);
       row.classList.toggle("active", isActive);
-      output.textContent = isActive ? `${active.get(control.key)} ${control.unit}` : "Current";
+      output.textContent = isActive ? `${active.get(control.key)} ${control.unit}` : "As it is now";
       input.value = isActive ? active.get(control.key) : control.start;
     }
   };
@@ -70,9 +75,11 @@ export const createSimulator = (onChange) => {
 
   for (const preset of PRESETS) {
     const button = el("button", { type: "button", textContent: preset.label });
+    presetButtons.set(preset, button);
     button.addEventListener("click", () => {
       active.clear();
       Object.entries(preset.values).forEach(([key, value]) => active.set(key, value));
+      scope.value = [...scope.options].find((option) => option.text === preset.region)?.value ?? "";
       refresh();
       schedule();
     });
@@ -91,14 +98,14 @@ export const createSimulator = (onChange) => {
     setZones(zones) {
       const regions = Map.groupBy(zones, (zone) => zone.region);
       const regionGroup = el("optgroup", { label: "Regions" });
-      const zoneGroup = el("optgroup", { label: "Zones" });
+      const zoneGroup = el("optgroup", { label: "Places" });
       for (const [region, members] of [...regions].sort((a, b) => a[0].localeCompare(b[0]))) {
         if (members.length > 1) regionGroup.append(new Option(region, members.map((zone) => zone.id).join(",")));
       }
       for (const zone of [...zones].sort((a, b) => a.name.localeCompare(b.name))) {
         zoneGroup.append(new Option(zone.name, zone.id));
       }
-      scope.replaceChildren(new Option("All zones", ""), regionGroup, zoneGroup);
+      scope.replaceChildren(new Option("All of India", ""), regionGroup, zoneGroup);
     },
   };
 };

@@ -18,9 +18,9 @@ export const reportPin = (hazard, state) => {
 export const pinIcon = (hazard, state, lift = 0) =>
   L.divIcon({ html: reportPin(hazard, state), className: "", iconSize: [28, 28], iconAnchor: [14, 28 + lift], popupAnchor: [0, -26 - lift] });
 
-const MARK_SIZES = { green: 28, yellow: 32, orange: 36, red: 38 };
-const NAMES_ON_LEFT = new Set(["shimla", "dehradun", "delhi", "jaipur", "bhuj", "mumbai", "wayanad", "kochi", "varanasi", "bengaluru"]);
-const NAMES_FROM_ZOOM = 4.5;
+const MARK_SIZES = { green: 14, yellow: 32, orange: 34, red: 38 };
+const NAMES_ON_LEFT = new Set(["shimla", "dehradun", "delhi", "jaipur", "bhuj", "mumbai", "wayanad", "kochi", "varanasi", "bengaluru", "nicobar"]);
+const NAMES_FROM_ZOOM = 4;
 
 const drawLand = async (map) => {
   const response = await fetch("map-data.json");
@@ -32,14 +32,16 @@ const drawLand = async (map) => {
   }
 };
 
+export const rainIcon = () =>
+  L.divIcon({ html: el("span", { class: "report-pin unverified" }, el("b", { textContent: "R" })), className: "", iconSize: [28, 28], iconAnchor: [14, 28] });
+
 export const createMap = (onSelect) => {
   const map = L.map("map", { minZoom: 3.5, maxZoom: 8, zoomSnap: 0.25, zoomControl: false, maxBounds: [[-14, 40], [50, 125]] });
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   L.control.zoom({ position: "topright" }).addTo(map);
   const padding = () => {
-    const overlays = map.getSize().x > 760 || getComputedStyle(document.querySelector(".dock")).position === "absolute";
-    const dock = document.querySelector(".dock").offsetHeight + 40;
-    return { animate: false, paddingTopLeft: overlays ? [250, 24] : [10, 10], paddingBottomRight: overlays ? [40, dock] : [10, 10] };
+    const wide = map.getSize().x > 560;
+    return { animate: false, paddingTopLeft: wide ? [50, 40] : [24, 34], paddingBottomRight: wide ? [70, 60] : [34, 34] };
   };
   let shownZones = null;
   let moved = false;
@@ -48,14 +50,7 @@ export const createMap = (onSelect) => {
       map.fitBounds(INDIA, padding());
       return;
     }
-    const { paddingTopLeft, paddingBottomRight } = padding();
-    const wide = paddingTopLeft[0] > 10;
-    map.fitBounds(shownZones.map((zone) => [zone.lat, zone.lon]), {
-      paddingTopLeft: [paddingTopLeft[0] + 70, 50],
-      paddingBottomRight: wide ? [110, paddingBottomRight[1] + 20] : [60, 30],
-      animate: false,
-      maxZoom: 6.5,
-    });
+    map.fitBounds(shownZones.map((zone) => [zone.lat, zone.lon]), { animate: false, padding: [80, 90], maxZoom: 6.5 });
   };
   fit();
   const container = map.getContainer();
@@ -105,7 +100,8 @@ export const createMap = (onSelect) => {
       }
       for (const zone of zones) {
         const score = wholeScore(zone.display_score);
-        const look = `${zone.tier}:${score}`;
+        const text = zone.tier === "green" ? "" : zone.raised ? "!" : String(score);
+        const look = `${zone.tier}:${text}`;
         let marker = markers.get(zone.id);
         if (!marker) {
           marker = L.marker([zone.lat, zone.lon]).addTo(map);
@@ -114,10 +110,10 @@ export const createMap = (onSelect) => {
           marker.bindTooltip("", { direction: "top", offset: [0, -14] });
           markers.set(zone.id, marker);
         }
-        const description = `${zone.name}: ${score}, ${TIERS[zone.tier].label}. Main hazard: ${HAZARDS[zone.dominant_hazard]}`;
+        const description = `${zone.name}: ${TIERS[zone.tier].label}${zone.tier === "green" ? "" : `, ${zone.raised ? "reported by a field official" : `${HAZARDS[zone.dominant_hazard].toLowerCase()} risk, score ${score} of 100`}`}`;
         if (drawn.get(zone.id) !== look) {
           const size = MARK_SIZES[zone.tier];
-          const mark = el("span", { class: `mark tier-${zone.tier}`, textContent: score });
+          const mark = el("span", { class: `mark tier-${zone.tier}`, textContent: text });
           const name = el("span", { class: `zone-name${NAMES_ON_LEFT.has(zone.id) ? " left" : ""}`, textContent: zone.name });
           marker.setIcon(L.divIcon({ html: el("div", { class: "zone" }, mark, name), className: "", iconSize: [size, size] }));
           drawn.set(zone.id, look);

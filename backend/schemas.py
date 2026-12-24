@@ -65,6 +65,17 @@ class InputValue(BaseModel):
     source: Provenance
 
 
+class LocalRain(BaseModel):
+    """Rain measured on the ground, and the scores it would give."""
+
+    official: bool
+    rain_mm: float
+    readings: int
+    latest_at: datetime
+    model_rain_mm: float | None
+    scores: dict[Hazard, float]
+
+
 class ZoneRisk(BaseModel):
     id: str
     name: str
@@ -82,6 +93,7 @@ class ZoneRisk(BaseModel):
     advisory: str | None = None
     inputs: dict[str, InputValue]
     data_sources: dict[str, Provenance]
+    local_rain: LocalRain | None = None
 
 
 class FeedSummary(BaseModel):
@@ -124,7 +136,10 @@ class Alert(BaseModel):
     verification: Verification
     confirmed_at: datetime | None
     citizen_reports: int
+    first_shown_at: datetime | None = None
+    seen_at: datetime | None = None
     cap: CapFields
+    advice: str
     sms: dict[str, str]
 
 
@@ -255,3 +270,54 @@ class ReplayFrame(BaseModel):
 class Replay(ReplayScenario):
     frames: list[ReplayFrame]
     limits: list[str]
+
+
+class HeatLevel(StrEnum):
+    fine = "fine"
+    breaks = "breaks"
+    avoid = "avoid"
+    unknown = "unknown"
+
+
+class LightningLevel(StrEnum):
+    unlikely = "unlikely"
+    possible = "possible"
+    likely = "likely"
+    unknown = "unknown"
+
+
+class OutdoorHour(BaseModel):
+    time: datetime
+    wbgt_c: float | None
+    heat: HeatLevel
+    lightning: LightningLevel
+
+
+class OutdoorZone(BaseModel):
+    zone_id: str
+    zone_name: str
+    state: str
+    hours: list[OutdoorHour]
+
+
+class OutdoorFeed(BaseModel):
+    source_status: Provenance
+    fetched_at: datetime | None
+    zones: list[OutdoorZone]
+    notes: list[str]
+
+
+class RainReading(BaseModel):
+    id: int
+    zone_id: str
+    rain_mm: float
+    official: bool
+    distance_km: float
+    used: bool
+    observed_at: datetime
+
+
+class AlertSeen(BaseModel):
+    zone_id: str
+    hazard: Hazard
+    seen_at: datetime
