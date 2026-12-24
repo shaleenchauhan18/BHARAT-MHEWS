@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS reports (
     created_at TEXT NOT NULL
 );
 """
+REPORT_COLUMNS = {
+    "zone_id": "TEXT",
+    "severity": "TEXT NOT NULL DEFAULT 'moderate'",
+    "reporter_role": "TEXT NOT NULL DEFAULT 'citizen'",
+    "client_id": "TEXT",
+    "observed_at": "TEXT",
+}
 
 
 @contextmanager
@@ -42,6 +49,14 @@ def initialise() -> None:
     config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as connection:
         connection.executescript(SCHEMA)
+        existing = {row["name"] for row in connection.execute("PRAGMA table_info(reports)")}
+        for name, definition in REPORT_COLUMNS.items():
+            if name not in existing:
+                connection.execute(f"ALTER TABLE reports ADD COLUMN {name} {definition}")
+        connection.execute("UPDATE reports SET observed_at = created_at WHERE observed_at IS NULL")
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS reports_client_id ON reports (client_id)"
+        )
 
 
 def read_cache(key: str) -> tuple[Any, float] | None:
@@ -60,18 +75,62 @@ def write_cache(key: str, payload: Any, fetched_at: float | None = None) -> None
         )
 
 
+def timestamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).isoformat(timespec="microseconds")
+
+
 def add_report(
-    hazard: str, description: str, lat: float, lon: float, photo_name: str | None
+    *,
+    hazard: str,
+    description: str,
+    lat: float,
+    lon: float,
+    photo_name: str | None,
+    zone_id: str,
+    severity: str,
+    official: bool,
+    client_id: str | None,
+    observed_at: datetime | None,
 ) -> sqlite3.Row:
+    now = datetime.now(UTC)
+    values = {
+        "hazard": hazard,
+        "description": description,
+        "lat": lat,
+        "lon": lon,
+        "photo_name": photo_name,
+        "zone_id": zone_id,
+        "severity": severity,
+        "reporter_role": "official" if official else "citizen",
+        "status": "confirmed" if official else "unverified",
+        "client_id": client_id,
+        "observed_at": timestamp(observed_at or now),
+        "created_at": timestamp(now),
+    }
     with connect() as connection:
         cursor = connection.execute(
-            "INSERT INTO reports (hazard, description, lat, lon, photo_name, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (hazard, description, lat, lon, photo_name, datetime.now(UTC).isoformat()),
+            f"INSERT INTO reports ({', '.join(values)}) "
+            f"VALUES ({', '.join('?' for _ in values)})",
+            tuple(values.values()),
         )
         return connection.execute(
             "SELECT * FROM reports WHERE id = ?", (cursor.lastrowid,)
         ).fetchone()
+
+
+def find_report(client_id: str) -> sqlite3.Row | None:
+    with connect() as connection:
+        return connection.execute(
+            "SELECT * FROM reports WHERE client_id = ?", (client_id,)
+        ).fetchone()
+
+
+def reports_since(moment: datetime) -> list[sqlite3.Row]:
+    with connect() as connection:
+        return connection.execute(
+            "SELECT * FROM reports WHERE observed_at >= ? ORDER BY observed_at DESC",
+            (timestamp(moment),),
+        ).fetchall()
 
 
 def list_reports(hazard: str | None, limit: int) -> list[sqlite3.Row]:

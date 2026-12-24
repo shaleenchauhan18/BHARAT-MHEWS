@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -7,6 +8,8 @@ DB_PATH = BACKEND / "mhews.db"
 MODEL_PATH = BACKEND / "models" / "hazard_models.pkl"
 NORMALS_PATH = BACKEND / "data" / "normals.json"
 UPLOADS_PATH = BACKEND / "uploads"
+REPLAYS_PATH = BACKEND / "data" / "replays.json"
+MESSAGES_PATH = BACKEND / "data" / "messages.json"
 
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -37,6 +40,14 @@ TIER_LABELS = {
 }
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
+OFFICIAL_CODE = os.environ.get("MHEWS_OFFICIAL_CODE", "")
+OFFICIAL_CODE_MIN_LENGTH = 8
+CLOCK_SKEW_SECONDS = 5 * 60
+
+ALERT_MINIMUM_SCORE = 30.0
+ALERT_VALID_HOURS = 6
+CONFIRMATION_HOURS = 24
+CONFIRMATION_RADIUS_KM = 100.0
 RANDOM_SEED = 42
 
 MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"

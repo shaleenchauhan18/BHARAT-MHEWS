@@ -1,22 +1,30 @@
+import hmac
 import logging
 import secrets
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
+from uuid import UUID
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime
 
-from backend import config, database, ml_model, services
+from backend import config, database, ml_model, replays, services
 from backend.data_sources import FEED_METADATA, get_earthquakes, get_weather
 from backend.schemas import (
     EarthquakeFeed,
     Hazard,
     HazardFilter,
     Provenance,
+    Replay,
+    ReplayList,
     Report,
     ReportList,
+    Severity,
     SimulationFeed,
     SimulationRequest,
     ZoneFeed,
@@ -43,6 +51,10 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+def official_reports_enabled() -> bool:
+    return len(config.OFFICIAL_CODE) >= config.OFFICIAL_CODE_MIN_LENGTH
 
 
 @app.get("/api/health")
@@ -72,7 +84,9 @@ def metadata() -> dict[str, Any]:
             Provenance.simulated_sensor: "Computed stand-in for a ground sensor that does not exist",
             Provenance.sample_fallback: "Bundled sample, used without network or cached data",
             Provenance.scenario_override: "Value entered in the scenario simulator",
+            Provenance.historical_archive: "Modelled past weather from the Open-Meteo archive",
         },
+        "official_reports_enabled": official_reports_enabled(),
         "tiers": [
             {"tier": tier, "minimum_score": threshold, "label": config.TIER_LABELS[tier]}
             for threshold, tier in config.TIER_THRESHOLDS
@@ -92,6 +106,18 @@ def forecast(zone_id: str) -> ZoneForecast:
     if zone is None:
         raise HTTPException(404, "Unknown zone")
     return services.zone_forecast(zone)
+
+
+@app.get("/api/replays")
+def replay_list() -> ReplayList:
+    return ReplayList(replays=list(replays.SCENARIOS.values()))
+
+
+@app.get("/api/replays/{replay_id}")
+def replay(replay_id: str) -> Replay:
+    if replay_id not in replays.SCENARIOS:
+        raise HTTPException(404, "Unknown replay")
+    return replays.build_replay(replay_id)
 
 
 @app.get("/api/earthquakes/live")
@@ -147,18 +173,46 @@ def to_report(row: Any) -> Report:
         lon=round(row["lon"], 2),
         has_photo=row["photo_name"] is not None,
         status=row["status"],
+        zone_id=row["zone_id"] or services.nearest_zone(row)[0].id,
+        severity=row["severity"],
+        reporter_role=row["reporter_role"],
+        observed_at=row["observed_at"],
         created_at=row["created_at"],
     )
 
 
+def check_official_code(code: str) -> None:
+    if not official_reports_enabled():
+        raise HTTPException(403, "Field official reports are not enabled on this server")
+    if not hmac.compare_digest(code.encode(), config.OFFICIAL_CODE.encode()):
+        raise HTTPException(403, "The field official code is not correct")
+
+
 @app.post("/api/reports", status_code=201)
 def create_report(
+    response: Response,
     hazard: Annotated[Hazard, Form()],
     description: Annotated[str, Form(max_length=1000)],
     lat: Annotated[float, Form(ge=config.INDIA_BOUNDS["south"], le=config.INDIA_BOUNDS["north"])],
     lon: Annotated[float, Form(ge=config.INDIA_BOUNDS["west"], le=config.INDIA_BOUNDS["east"])],
+    zone_id: Annotated[str | None, Form()] = None,
+    severity: Annotated[Severity, Form()] = Severity.moderate,
+    client_id: Annotated[UUID | None, Form()] = None,
+    observed_at: Annotated[AwareDatetime | None, Form()] = None,
+    official_code: Annotated[str | None, Form(max_length=200)] = None,
     photo: Annotated[UploadFile | None, File()] = None,
 ) -> Report:
+    report_key = str(client_id) if client_id else None
+    if report_key and (existing := database.find_report(report_key)):
+        response.status_code = 200
+        return to_report(existing)
+    if official_code is not None:
+        check_official_code(official_code)
+    if zone_id is not None and zone_id not in ZONES_BY_ID:
+        raise HTTPException(422, "Unknown zone")
+    latest = datetime.now(UTC) + timedelta(seconds=config.CLOCK_SKEW_SECONDS)
+    if observed_at is not None and observed_at > latest:
+        raise HTTPException(422, "The report time is in the future. Check the device clock")
     text = description.strip()
     if len(text) < 5:
         raise HTTPException(422, "Description must have at least 5 characters")
@@ -174,8 +228,25 @@ def create_report(
         photo_path.write_bytes(content)
     try:
         row = database.add_report(
-            hazard.value, text, lat, lon, photo_path.name if photo_path else None
+            hazard=hazard.value,
+            description=text,
+            lat=lat,
+            lon=lon,
+            photo_name=photo_path.name if photo_path else None,
+            zone_id=zone_id or services.nearest_zone({"lat": lat, "lon": lon})[0].id,
+            severity=severity.value,
+            official=official_code is not None,
+            client_id=report_key,
+            observed_at=observed_at,
         )
+    except sqlite3.IntegrityError:
+        if photo_path:
+            photo_path.unlink(missing_ok=True)
+        existing = database.find_report(report_key) if report_key else None
+        if existing is None:
+            raise
+        response.status_code = 200
+        return to_report(existing)
     except Exception:
         if photo_path:
             photo_path.unlink(missing_ok=True)

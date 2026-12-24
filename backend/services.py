@@ -1,10 +1,10 @@
 import math
 import time
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from backend import config, hazards
+from backend import alerts, config, database, hazards
 from backend.data_sources import (
     FORECAST_HOURS,
     Feed,
@@ -113,9 +113,21 @@ def assess_zones(
     overrides: dict[str, float] | None = None,
     affected: set[str] | None = None,
 ) -> list[ZoneRisk]:
+    return assess_moments(weather, earthquakes, [now], hazard, ZONES, overrides, affected)[0]
+
+
+def assess_moments(
+    weather: Feed,
+    earthquakes: Feed,
+    moments: list[float],
+    hazard: HazardFilter,
+    zones: tuple[Zone, ...],
+    overrides: dict[str, float] | None = None,
+    affected: set[str] | None = None,
+) -> list[list[ZoneRisk]]:
     normals = load_normals()
     zone_overrides = [
-        (overrides or {}) if affected is None or zone.id in affected else {} for zone in ZONES
+        (overrides or {}) if affected is None or zone.id in affected else {} for zone in zones
     ]
     conditions = [
         hazards.build_conditions(
@@ -125,18 +137,25 @@ def assess_zones(
             normals[zone.id],
             values,
         )
-        for zone, values in zip(ZONES, zone_overrides, strict=True)
+        for now in moments
+        for zone, values in zip(zones, zone_overrides, strict=True)
     ]
     seismic = [
         hazards.earthquake_score(
             zone, earthquakes.payload, now, values.get("seismic_magnitude")
         )
-        for zone, values in zip(ZONES, zone_overrides, strict=True)
+        for now in moments
+        for zone, values in zip(zones, zone_overrides, strict=True)
     ]
     scores = hazards.score_conditions(conditions, [score for score, _ in seismic])
     results = []
     for zone, row, values, zone_scores, (_, advisory) in zip(
-        ZONES, conditions, zone_overrides, scores, seismic, strict=True
+        zones * len(moments),
+        conditions,
+        zone_overrides * len(moments),
+        scores,
+        seismic,
+        strict=True,
     ):
         composite = hazards.composite_score(zone_scores)
         display = composite if hazard == HazardFilter.all else zone_scores[hazard.value]
@@ -168,7 +187,12 @@ def assess_zones(
                 },
             )
         )
-    return sorted(results, key=lambda item: item.display_score, reverse=True)
+    return [
+        sorted(
+            results[start : start + len(zones)], key=lambda item: item.display_score, reverse=True
+        )
+        for start in range(0, len(results), len(zones))
+    ]
 
 
 def summarise(zones: list[ZoneRisk]) -> FeedSummary:
@@ -185,13 +209,16 @@ def summarise(zones: list[ZoneRisk]) -> FeedSummary:
 
 def zone_feed(hazard: HazardFilter) -> ZoneFeed:
     weather, earthquakes = get_weather(), get_earthquakes()
-    zones = assess_zones(weather, earthquakes, time.time(), hazard)
+    now = datetime.now(UTC)
+    zones = assess_zones(weather, earthquakes, now.timestamp(), hazard)
+    reports = database.reports_since(now - timedelta(hours=config.CONFIRMATION_HOURS))
     return ZoneFeed(
-        generated_at=datetime.now(UTC),
+        generated_at=now,
         hazard=hazard,
         summary=summarise(zones),
         feeds={"weather": feed_state(weather), "earthquakes": feed_state(earthquakes)},
         zones=zones,
+        alerts=alerts.build_alerts(zones, hazard, now, reports=reports),
         disclaimer=config.DISCLAIMER,
     )
 
@@ -240,6 +267,9 @@ def simulate(request: SimulationRequest) -> SimulationFeed:
         summary=summarise(zones),
         feeds={"weather": feed_state(weather), "earthquakes": feed_state(earthquakes)},
         zones=zones,
+        alerts=alerts.build_alerts(
+            zones, request.hazard, datetime.fromtimestamp(now, UTC), exercise=True
+        ),
         disclaimer=config.DISCLAIMER,
         assumptions=simulation_assumptions(overrides),
     )

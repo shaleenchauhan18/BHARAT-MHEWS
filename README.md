@@ -17,6 +17,12 @@ py -V:3.14 -m venv venv
 
 Open <http://127.0.0.1:8000>. The API reference is at `/docs`.
 
+To let field officials confirm alerts, set a code of at least 8 characters before starting the server. Without it, only citizen reports are accepted.
+
+```powershell
+$env:MHEWS_OFFICIAL_CODE = "choose-your-own-code"
+```
+
 ## Test it
 
 ```powershell
@@ -34,6 +40,7 @@ Tests use fake API responses and a temporary database, so they need no network a
 | Basin saturation and slope pore pressure | **Simulated.** No physical sensors exist. |
 | Terrain, coast, vegetation and seismic zone | Curated approximations |
 | Monthly temperature normals | Open-Meteo archive, 2021–2025 means |
+| Historical replays | Open-Meteo archive, saved in `backend/data/replays.json` |
 
 If an API fails, the app uses its last saved response, then bundled sample data. Every value carries a tag showing which one it is. `GET /api/metadata` lists the sources and tags.
 
@@ -54,6 +61,24 @@ If an API fails, the app uses its last saved response, then bundled sample data.
 
 Data is split by site before anything is fitted, so no preprocessing step sees test rows.
 
+## Historical replay
+
+| Event | Ends (IST) | Zone that climbs from Green to Red |
+|---|---|---|
+| Cyclone Fani | 3 May 2019, 09:30 | Puri |
+| Uttarakhand floods and landslides | 17 June 2013, 10:30 | Dehradun |
+| North India heatwave | 24 May 2024, 14:30 | Varanasi |
+
+Scores are not adjusted, so other zones may start above Green or dip overnight. The weather is modelled, not measured at stations. The archive has no storm energy (CAPE), so the heatwave model uses its training median. A replay is not proof of forecasting skill.
+
+## Reports and alerts
+
+- **Alerts** start at a hazard score of 30: Watch, Alert, then Take action.
+- **Confirmed by field report** needs an official report for the same zone and hazard, from the last 24 hours and within 100 km of the zone. Citizen reports are counted but never confirm.
+- **Unverified alerts are never hidden or lowered.** An official report also creates a Watch when the models show nothing.
+- **Offline reports** wait in the browser and send themselves when the server is reachable. The page must already be open. The official code is never saved, so it may need entering again.
+- **SMS text is a preview.** Nothing is sent. The Hindi, Tamil, Bengali and Assamese text has not been reviewed by fluent speakers.
+
 ## API
 
 | Endpoint | Purpose |
@@ -63,13 +88,18 @@ Data is split by site before anything is fitted, so no preprocessing step sees t
 | `GET /api/earthquakes/live` | Recent earthquakes |
 | `POST /api/simulate` | Recalculate risk for a scenario |
 | `GET /api/model/metrics` | Model metrics and feature importances |
-| `POST /api/reports`, `GET /api/reports` | Citizen reports |
+| `GET /api/replays`, `GET /api/replays/{id}` | Past events, with 25 hourly frames each |
+| `POST /api/reports`, `GET /api/reports` | Citizen and field official reports |
 | `GET /api/metadata`, `GET /api/health` | Sources and status |
 
 ## Before public use
 
 - Replace the map tiles (`MAP_TILE_URL` in `backend/config.py`). OpenStreetMap's borders differ from the Survey of India's.
 - Check Open-Meteo's terms. Its free tier is for non-commercial use.
-- Add sign-in, rate limits and moderation to citizen reports. They are open and unverified, and uploaded photos keep their embedded metadata.
+- Replace the shared official code with individual sign-in, and add rate limits and moderation to reports.
+- Have fluent speakers review every translation in `backend/data/messages.json`.
+- Strip photo metadata on the server. The report form removes it, but photos sent straight to the API keep it.
 
 To rebuild the temperature normals, run `.\venv\Scripts\python.exe -m scripts.build_normals`. It takes about six minutes because it stays within the archive's request limits.
+
+To download the replay weather again, run `.\venv\Scripts\python.exe -m scripts.build_replays`.

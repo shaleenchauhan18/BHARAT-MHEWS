@@ -56,11 +56,15 @@ export const createSimulator = (onChange) => {
     timer = setTimeout(() => onChange(body()), 250);
   };
 
-  const reset = () => {
+  const clear = () => {
     clearTimeout(timer);
     active.clear();
     scope.value = "";
     refresh();
+  };
+
+  const reset = () => {
+    clear();
     onChange(null);
   };
 
@@ -82,6 +86,7 @@ export const createSimulator = (onChange) => {
   });
 
   return {
+    clear,
     reset,
     setZones(zones) {
       const regions = Map.groupBy(zones, (zone) => zone.region);

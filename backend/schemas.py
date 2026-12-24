@@ -37,6 +37,25 @@ class Provenance(StrEnum):
     simulated_sensor = "simulated_sensor"
     sample_fallback = "sample_fallback"
     scenario_override = "scenario_override"
+    historical_archive = "historical_archive"
+
+
+class Severity(StrEnum):
+    minor = "minor"
+    moderate = "moderate"
+    severe = "severe"
+    extreme = "extreme"
+
+
+class AlertStage(StrEnum):
+    watch = "watch"
+    alert = "alert"
+    action = "action"
+
+
+class Verification(StrEnum):
+    unverified = "unverified"
+    confirmed = "confirmed_by_field_report"
 
 
 class InputValue(BaseModel):
@@ -79,6 +98,36 @@ class FeedState(BaseModel):
     age_seconds: int | None
 
 
+class CapFields(BaseModel):
+    identifier: str
+    sent: datetime
+    expires: datetime
+    status: str
+    msg_type: str = "Alert"
+    category: str
+    event: str
+    urgency: str
+    severity: str
+    certainty: str
+    area_desc: str
+    headline: str
+
+
+class Alert(BaseModel):
+    zone_id: str
+    zone_name: str
+    hazard: Hazard
+    stage: AlertStage
+    tier: Tier
+    score: float
+    source: str
+    verification: Verification
+    confirmed_at: datetime | None
+    citizen_reports: int
+    cap: CapFields
+    sms: dict[str, str]
+
+
 class ZoneFeed(BaseModel):
     generated_at: datetime
     hazard: HazardFilter
@@ -86,6 +135,7 @@ class ZoneFeed(BaseModel):
     summary: FeedSummary
     feeds: dict[str, FeedState]
     zones: list[ZoneRisk]
+    alerts: list[Alert] = []
     disclaimer: str
 
 
@@ -170,9 +220,38 @@ class Report(BaseModel):
     lon: float
     has_photo: bool
     status: str
+    zone_id: str
+    severity: Severity
+    reporter_role: str
+    observed_at: datetime
     created_at: datetime
 
 
 class ReportList(BaseModel):
     count: int
     reports: list[Report]
+
+
+class ReplayScenario(BaseModel):
+    id: str
+    title: str
+    summary: str
+    hazard: Hazard
+    lead_zone_id: str
+    zone_ids: list[str]
+    end_time: datetime
+
+
+class ReplayList(BaseModel):
+    replays: list[ReplayScenario]
+
+
+class ReplayFrame(BaseModel):
+    offset_hours: int
+    time: datetime
+    feed: ZoneFeed
+
+
+class Replay(ReplayScenario):
+    frames: list[ReplayFrame]
+    limits: list[str]

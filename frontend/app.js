@@ -1,11 +1,16 @@
 import { HAZARDS, SOURCES, TIERS, api, el, formatTime, tierFor } from "./api.js";
+import { createAlerts } from "./alerts.js";
 import { drawDominant, drawTrajectory } from "./charts.js";
-import { createMap } from "./map.js";
+import { createMap, reportPin } from "./map.js";
+import { createQueue } from "./queue.js";
+import { createReplay } from "./replay.js";
+import { createReports } from "./reports.js";
 import { createSimulator } from "./simulator.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const byId = (id) => document.getElementById(id);
-const state = { hazard: "all", scenario: null, feed: null, map: null, zoneId: null, forecast: null, drawerForecast: null, request: 0 };
+const state = { hazard: "all", scenario: null, feed: null, map: null, zoneId: null, forecast: null, drawerForecast: null, request: 0, replay: null, zones: [], reports: [], showReports: true };
+const alertFeed = createAlerts();
 const drawer = byId("drawer");
 
 const showError = (message) => {
@@ -45,7 +50,7 @@ const renderCards = () => {
   const card = (value, ...label) => el("div", { class: "card" }, el("b", { textContent: value }), el("span", {}, ...label));
   byId("cards").replaceChildren(
     card(Math.round(top.display_score), `Highest: ${top.name}`),
-    card(Math.round(summary.average_score), "National average"),
+    card(Math.round(summary.average_score), state.replay ? "Scenario average" : "National average"),
     ...["red", "orange", "yellow", "green"].map((tier) => card(summary.tier_counts[tier], tierBadge(tier))),
   );
 };
@@ -69,18 +74,59 @@ const renderQueue = () => {
   );
 };
 
+const projectFrame = (feed) => {
+  if (state.hazard === "all") return feed;
+  const zones = feed.zones
+    .map((zone) => ({ ...zone, display_score: zone.scores[state.hazard], tier: tierFor(zone.scores[state.hazard]) }))
+    .sort((a, b) => b.display_score - a.display_score);
+  const tierCounts = Object.fromEntries(Object.keys(TIERS).map((tier) => [tier, zones.filter((zone) => zone.tier === tier).length]));
+  const average = zones.reduce((sum, zone) => sum + zone.display_score, 0) / zones.length;
+  return {
+    ...feed,
+    zones,
+    alerts: feed.alerts.filter((alert) => alert.hazard === state.hazard),
+    summary: { ...feed.summary, average_score: average, highest_zone_id: zones[0].id, tier_counts: tierCounts },
+  };
+};
+
+const renderReports = () => {
+  const queued = queue.items().map((item) => ({ ...item, queued: true, has_photo: Boolean(item.photo) }));
+  const reports = [...state.reports, ...queued].filter((report) => state.hazard === "all" || report.hazard === state.hazard);
+  state.map?.renderReports(state.showReports && !state.replay ? reports : []);
+  byId("report-legend").hidden = Boolean(state.replay);
+};
+
+const loadReports = async () => {
+  try {
+    state.reports = (await api.reports()).reports;
+  } catch {}
+  renderReports();
+};
+
 const render = () => {
   const simulated = state.feed.simulated;
-  byId("sim-banner").hidden = !simulated;
+  byId("sim-banner").hidden = !simulated && !state.replay;
+  byId("banner-title").textContent = state.replay ? "HISTORICAL REPLAY" : "SIMULATED SCENARIO";
+  byId("banner-text").textContent = state.replay
+    ? `${state.replay.title}. These are past conditions, not current ones.`
+    : "These scores are hypothetical, not current conditions.";
+  byId("banner-reset").textContent = state.replay ? "Exit replay" : "Reset to current conditions";
+  byId("overview-title").textContent = state.replay ? "Scenario risk overview" : "National risk overview";
   byId("assumptions").replaceChildren(...(state.feed.assumptions ?? []).map((text) => el("li", { textContent: text })));
   renderFeeds();
   renderCards();
   renderQueue();
   state.map?.render(state.feed.zones);
   drawDominant(state.feed.summary.dominant_hazard_counts);
+  alertFeed.render(state.feed.alerts, state.replay ? "replay" : simulated ? "simulated" : "live");
 };
 
 const loadFeed = async () => {
+  if (state.replay) {
+    state.feed = projectFrame(state.replay.frames[state.replay.index].feed);
+    render();
+    return;
+  }
   const request = ++state.request;
   try {
     const feed = state.scenario
@@ -95,20 +141,41 @@ const loadFeed = async () => {
   }
 };
 
-const topHazard = (zoneId) => (state.hazard === "all" ? zoneById(zoneId).dominant_hazard : state.hazard);
+const topHazard = (zoneId) => (state.hazard === "all" ? zoneById(zoneId)?.dominant_hazard : state.hazard);
 
 const renderTrajectory = () => {
   drawTrajectory("trajectory-chart", state.forecast, topHazard(state.forecast.zone_id));
-  byId("trajectory-note").textContent = state.scenario
+  byId("trajectory-note").textContent = state.replay
+    ? "Archive weather for the 24 hours before the event, times in IST"
+    : state.scenario
     ? "Uses current conditions. The scenario is not applied here."
     : `${SOURCES[state.forecast.source_status]} weather data, times in IST`;
 };
 
+const replayForecast = (zoneId) => ({
+  zone_id: zoneId,
+  points: state.replay.frames.map(({ time, feed }) => {
+    const { scores, composite } = feed.zones.find((zone) => zone.id === zoneId);
+    return { time, scores, composite };
+  }),
+});
+
+const setTrajectoryZones = (zones, selected) => {
+  const select = byId("trajectory-zone");
+  select.replaceChildren(...[...zones].sort((a, b) => a.name.localeCompare(b.name)).map((zone) => new Option(zone.name, zone.id)));
+  state.zoneId = select.value = selected;
+};
+
 const loadTrajectory = async () => {
   const zoneId = state.zoneId;
+  if (state.replay) {
+    state.forecast = replayForecast(zoneId);
+    renderTrajectory();
+    return;
+  }
   try {
     const forecast = await api.forecast(zoneId);
-    if (zoneId !== state.zoneId) return;
+    if (zoneId !== state.zoneId || state.replay) return;
     state.forecast = forecast;
     renderTrajectory();
   } catch (error) {
@@ -137,11 +204,12 @@ const openDrawer = async (zoneId) => {
   const forecastNote = el("p", { class: "note", textContent: "Loading forecast…" });
   byId("drawer-body").replaceChildren(
     ...(state.feed.simulated ? [el("p", {}, el("strong", { textContent: "Simulated scenario" }))] : []),
+    ...(state.replay ? [el("p", {}, el("strong", { textContent: `Historical replay, ${formatTime(state.feed.generated_at)} IST` }))] : []),
     el("p", { class: "verdict" }, `Composite risk ${Math.round(zone.composite)} · `, tierBadge(compositeTier)),
     ...(zone.advisory ? [el("p", { class: "advisory", textContent: zone.advisory })] : []),
     el("h3", { textContent: "Risk by hazard" }),
     ...bars,
-    el("h3", { textContent: "Next 24 hours" }),
+    el("h3", { textContent: state.replay ? "24 hours before the event" : "Next 24 hours" }),
     forecastNote,
     el("div", { class: "chart" }, el("canvas", { id: "drawer-chart" })),
     el("h3", { textContent: "Inputs and their sources" }),
@@ -150,6 +218,12 @@ const openDrawer = async (zoneId) => {
   state.drawerForecast = null;
   if (!drawer.open) drawer.showModal();
   drawer.scrollTop = 0;
+  if (state.replay) {
+    state.drawerForecast = replayForecast(zoneId);
+    forecastNote.textContent = "Archive weather, scored by the current models.";
+    renderDrawerChart();
+    return;
+  }
   try {
     const forecast = await api.forecast(zoneId);
     if (!forecastNote.isConnected) return;
@@ -171,7 +245,7 @@ const loadEarthquakes = async () => {
           "li",
           {},
           el("strong", { textContent: `M${event.magnitude.toFixed(1)}` }),
-          el("span", {}, event.place, el("small", { textContent: `${formatTime(event.time)} IST · ${Math.round(event.depth_km)} km deep · ${Math.round(event.nearest_zone_km)} km from ${state.feed ? zoneById(event.nearest_zone_id).name : event.nearest_zone_id}` })),
+          el("span", {}, event.place, el("small", { textContent: `${formatTime(event.time)} IST · ${Math.round(event.depth_km)} km deep · ${Math.round(event.nearest_zone_km)} km from ${state.zones.find((zone) => zone.id === event.nearest_zone_id)?.name ?? event.nearest_zone_id}` })),
         ),
       ),
     );
@@ -203,6 +277,7 @@ const buildPills = () => {
     button.addEventListener("click", async () => {
       state.hazard = hazard;
       buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+      renderReports();
       await loadFeed();
       if (state.forecast) renderTrajectory();
     });
@@ -211,8 +286,29 @@ const buildPills = () => {
   byId("pills").replaceChildren(...buttons);
 };
 
+const buildReportLegend = () => {
+  const toggle = el("input", { type: "checkbox", checked: true });
+  toggle.addEventListener("change", () => {
+    state.showReports = toggle.checked;
+    renderReports();
+  });
+  const entry = (kind, label) => el("span", {}, reportPin(null, kind), label);
+  byId("report-legend").replaceChildren(
+    el("label", { class: "check" }, toggle, "Show field reports"),
+    entry("confirmed", "Official"),
+    entry("unverified", "Citizen"),
+    entry("queued", "Waiting to send"),
+  );
+};
+
+const queue = createQueue({
+  onChange: () => renderReports(),
+  onSent: () => Promise.all([loadReports(), state.replay ? null : loadFeed()]),
+});
+
 const start = async () => {
   buildPills();
+  buildReportLegend();
   byId("legend").replaceChildren(
     ...Object.entries(TIERS).map(([tier, { range }]) => el("li", {}, tierBadge(tier), ` ${range}`)),
   );
@@ -229,33 +325,68 @@ const start = async () => {
   drawer.addEventListener("click", (event) => event.target === drawer && drawer.close());
   applyTheme();
 
+  const replay = createReplay({
+    async onStart(data) {
+      simulator.clear();
+      state.request += 1;
+      state.scenario = null;
+      state.replay = { ...data, index: 0 };
+      const { zones } = data.frames[0].feed;
+      setTrajectoryZones(zones, data.lead_zone_id);
+      state.map?.focus(zones);
+      renderReports();
+      await loadFeed();
+      await loadTrajectory();
+    },
+    onStep(index) {
+      state.replay.index = index;
+      loadFeed();
+    },
+    onExit() {
+      state.replay = null;
+      setTrajectoryZones(state.zones, state.zones[0].id);
+      state.map?.focus(null);
+      renderReports();
+    },
+  });
+
   const simulator = createSimulator(async (scenario) => {
+    if (state.replay) {
+      replay.exit();
+      loadTrajectory();
+    }
     state.scenario = scenario;
     await loadFeed();
     if (state.forecast) renderTrajectory();
   });
-  byId("banner-reset").addEventListener("click", simulator.reset);
+  const returnToLive = () => simulator.reset();
+  byId("replay-exit").addEventListener("click", returnToLive);
+  byId("banner-reset").addEventListener("click", returnToLive);
 
   const [metadata] = await Promise.all([api.metadata().catch(() => null), loadFeed()]);
   if (metadata) state.map = createMap(metadata.map, openDrawer);
   if (!state.feed) return;
   state.map?.render(state.feed.zones);
-  simulator.setZones(state.feed.zones);
+  state.zones = state.feed.zones;
+  simulator.setZones(state.zones);
+  createReports({ zones: state.zones, settings: metadata?.map, officialEnabled: metadata?.official_reports_enabled ?? true, queue });
+  replay.load();
 
   const select = byId("trajectory-zone");
-  select.replaceChildren(...[...state.feed.zones].sort((a, b) => a.name.localeCompare(b.name)).map((zone) => new Option(zone.name, zone.id)));
-  state.zoneId = select.value = state.feed.summary.highest_zone_id;
+  setTrajectoryZones(state.zones, state.feed.summary.highest_zone_id);
   select.addEventListener("change", () => {
     state.zoneId = select.value;
     loadTrajectory();
   });
-  await Promise.all([loadTrajectory(), loadEarthquakes(), loadMetrics()]);
+  await Promise.all([loadTrajectory(), loadEarthquakes(), loadMetrics(), loadReports()]);
+  queue.sync();
 
   setInterval(() => {
-    if (state.scenario || document.hidden) return;
+    if (state.scenario || state.replay || document.hidden) return;
     loadFeed();
     loadTrajectory();
     loadEarthquakes();
+    loadReports();
   }, REFRESH_MS);
 };
 

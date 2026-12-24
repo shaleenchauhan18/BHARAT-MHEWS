@@ -1,0 +1,127 @@
+{
+ "en": {
+  "template": "DEMO, not an official alert. {zone}: {hazard} - {stage}. {action} {verification}",
+  "confirmed": "Confirmed by field report.",
+  "unverified": "Not yet verified on the ground.",
+  "stages": {"watch": "Watch", "alert": "Alert", "action": "Take action"},
+  "hazards": {"flood": "Flood", "cyclone": "Cyclone", "landslide": "Landslide", "heatwave": "Heatwave", "earthquake": "Earthquake", "wildfire": "Wildfire"},
+  "watch": "Follow official updates.",
+  "alert": {
+   "flood": "Prepare to move to higher ground.",
+   "cyclone": "Secure loose items and find your nearest shelter.",
+   "landslide": "Prepare to leave steep slopes and stream banks.",
+   "heatwave": "Drink water often and avoid the afternoon sun.",
+   "earthquake": "Expect aftershocks and check your home for damage.",
+   "wildfire": "Do not light fires. Prepare to leave."
+  },
+  "action": {
+   "flood": "Move to higher ground now. Do not cross flood water.",
+   "cyclone": "Stay in a safe shelter, away from the coast.",
+   "landslide": "Leave steep slopes and stream banks now.",
+   "heatwave": "Stay in a cool place and drink water often.",
+   "earthquake": "Stay in the open, away from damaged buildings.",
+   "wildfire": "Move away from the fire area now."
+  },
+  "zones": {"guwahati": "Guwahati", "imphal": "Imphal", "gangtok": "Gangtok", "dehradun": "Dehradun", "joshimath": "Joshimath", "srinagar": "Srinagar", "shimla": "Shimla", "delhi": "Delhi", "jaipur": "Jaipur", "ahmedabad": "Ahmedabad", "bhuj": "Bhuj", "patna": "Patna", "varanasi": "Varanasi", "kolkata": "Kolkata", "puri": "Puri", "visakhapatnam": "Visakhapatnam", "chennai": "Chennai", "mumbai": "Mumbai", "nagpur": "Nagpur", "bengaluru": "Bengaluru", "kochi": "Kochi", "wayanad": "Wayanad", "idukki": "Idukki", "nicobar": "Car Nicobar"}
+ },
+ "hi": {
+  "template": "डेमो, आधिकारिक चेतावनी नहीं। {zone}: {hazard} - {stage}। {action} {verification}",
+  "confirmed": "क्षेत्रीय रिपोर्ट से पुष्टि हुई।",
+  "unverified": "ज़मीनी पुष्टि अभी बाकी है।",
+  "stages": {"watch": "निगरानी", "alert": "सतर्क रहें", "action": "तुरंत कदम उठाएँ"},
+  "hazards": {"flood": "बाढ़", "cyclone": "चक्रवात", "landslide": "भूस्खलन", "heatwave": "लू", "earthquake": "भूकंप", "wildfire": "जंगल की आग"},
+  "watch": "आधिकारिक सूचनाओं पर ध्यान दें।",
+  "alert": {
+   "flood": "ऊँची जगह पर जाने की तैयारी करें।",
+   "cyclone": "खुला सामान बाँधें और नज़दीकी आश्रय का पता करें।",
+   "landslide": "खड़ी ढलानों और नदी-नालों के किनारों से हटने की तैयारी करें।",
+   "heatwave": "बार-बार पानी पिएँ और दोपहर की धूप से बचें।",
+   "earthquake": "झटके फिर आ सकते हैं। घर में नुकसान की जाँच करें।",
+   "wildfire": "आग न जलाएँ। निकलने की तैयारी करें।"
+  },
+  "action": {
+   "flood": "अभी ऊँची जगह पर जाएँ। बाढ़ का पानी पार न करें।",
+   "cyclone": "तट से दूर सुरक्षित आश्रय में रहें।",
+   "landslide": "खड़ी ढलानों और नदी-नालों के किनारों से अभी हट जाएँ।",
+   "heatwave": "ठंडी जगह पर रहें और बार-बार पानी पिएँ।",
+   "earthquake": "खुली जगह में रहें और टूटी इमारतों से दूर रहें।",
+   "wildfire": "आग वाले इलाके से अभी दूर जाएँ।"
+  },
+  "zones": {"guwahati": "गुवाहाटी", "imphal": "इंफाल", "gangtok": "गंगटोक", "dehradun": "देहरादून", "joshimath": "जोशीमठ", "srinagar": "श्रीनगर", "shimla": "शिमला", "delhi": "दिल्ली", "jaipur": "जयपुर", "ahmedabad": "अहमदाबाद", "bhuj": "भुज", "patna": "पटना", "varanasi": "वाराणसी", "kolkata": "कोलकाता", "puri": "पुरी", "visakhapatnam": "विशाखापत्तनम", "chennai": "चेन्नई", "mumbai": "मुंबई", "nagpur": "नागपुर", "bengaluru": "बेंगलुरु", "kochi": "कोच्चि", "wayanad": "वायनाड", "idukki": "इडुक्की", "nicobar": "कार निकोबार"}
+ },
+ "ta": {
+  "template": "டெமோ, அதிகாரப்பூர்வ எச்சரிக்கை அல்ல. {zone}: {hazard} - {stage}. {action} {verification}",
+  "confirmed": "கள அறிக்கை மூலம் உறுதி செய்யப்பட்டது.",
+  "unverified": "களத்தில் இன்னும் உறுதி செய்யப்படவில்லை.",
+  "stages": {"watch": "கவனியுங்கள்", "alert": "எச்சரிக்கை", "action": "உடனே செயல்படுங்கள்"},
+  "hazards": {"flood": "வெள்ளம்", "cyclone": "புயல்", "landslide": "நிலச்சரிவு", "heatwave": "வெப்ப அலை", "earthquake": "நிலநடுக்கம்", "wildfire": "காட்டுத்தீ"},
+  "watch": "அதிகாரப்பூர்வ தகவல்களைக் கவனியுங்கள்.",
+  "alert": {
+   "flood": "உயரமான இடத்திற்குச் செல்லத் தயாராகுங்கள்.",
+   "cyclone": "தளர்வான பொருட்களைக் கட்டி வையுங்கள். அருகிலுள்ள முகாமை அறிந்துகொள்ளுங்கள்.",
+   "landslide": "செங்குத்தான சரிவுகள், ஓடைக் கரைகளை விட்டு வெளியேறத் தயாராகுங்கள்.",
+   "heatwave": "அடிக்கடி தண்ணீர் குடியுங்கள். மதிய வெயிலைத் தவிருங்கள்.",
+   "earthquake": "பின்னதிர்வுகள் வரலாம். வீட்டில் சேதம் உள்ளதா எனப் பாருங்கள்.",
+   "wildfire": "தீ மூட்டாதீர்கள். வெளியேறத் தயாராகுங்கள்."
+  },
+  "action": {
+   "flood": "உடனே உயரமான இடத்திற்குச் செல்லுங்கள். வெள்ள நீரைக் கடக்காதீர்கள்.",
+   "cyclone": "கடற்கரையிலிருந்து விலகி, பாதுகாப்பான முகாமில் இருங்கள்.",
+   "landslide": "செங்குத்தான சரிவுகள், ஓடைக் கரைகளை விட்டு உடனே வெளியேறுங்கள்.",
+   "heatwave": "குளிர்ந்த இடத்தில் இருங்கள். அடிக்கடி தண்ணீர் குடியுங்கள்.",
+   "earthquake": "திறந்த வெளியில் இருங்கள். சேதமடைந்த கட்டிடங்களிலிருந்து விலகி இருங்கள்.",
+   "wildfire": "தீப்பற்றிய பகுதியை விட்டு உடனே விலகிச் செல்லுங்கள்."
+  },
+  "zones": {"guwahati": "குவஹாத்தி", "imphal": "இம்பால்", "gangtok": "காங்டாக்", "dehradun": "டேராடூன்", "joshimath": "ஜோஷிமத்", "srinagar": "ஸ்ரீநகர்", "shimla": "சிம்லா", "delhi": "டெல்லி", "jaipur": "ஜெய்ப்பூர்", "ahmedabad": "அகமதாபாத்", "bhuj": "புஜ்", "patna": "பாட்னா", "varanasi": "வாரணாசி", "kolkata": "கொல்கத்தா", "puri": "பூரி", "visakhapatnam": "விசாகப்பட்டினம்", "chennai": "சென்னை", "mumbai": "மும்பை", "nagpur": "நாக்பூர்", "bengaluru": "பெங்களூரு", "kochi": "கொச்சி", "wayanad": "வயநாடு", "idukki": "இடுக்கி", "nicobar": "கார் நிக்கோபார்"}
+ },
+ "bn": {
+  "template": "ডেমো, সরকারি সতর্কবার্তা নয়। {zone}: {hazard} - {stage}। {action} {verification}",
+  "confirmed": "মাঠপর্যায়ের রিপোর্টে নিশ্চিত।",
+  "unverified": "মাঠপর্যায়ে এখনও যাচাই হয়নি।",
+  "stages": {"watch": "নজর রাখুন", "alert": "সতর্ক থাকুন", "action": "এখনই ব্যবস্থা নিন"},
+  "hazards": {"flood": "বন্যা", "cyclone": "ঘূর্ণিঝড়", "landslide": "ভূমিধস", "heatwave": "তাপপ্রবাহ", "earthquake": "ভূমিকম্প", "wildfire": "দাবানল"},
+  "watch": "সরকারি ঘোষণার দিকে খেয়াল রাখুন।",
+  "alert": {
+   "flood": "উঁচু জায়গায় যাওয়ার প্রস্তুতি নিন।",
+   "cyclone": "আলগা জিনিস বেঁধে রাখুন ও কাছের আশ্রয়কেন্দ্র জেনে নিন।",
+   "landslide": "খাড়া ঢাল ও ঝোরার পাড় ছাড়ার প্রস্তুতি নিন।",
+   "heatwave": "বারবার জল খান ও দুপুরের রোদ এড়িয়ে চলুন।",
+   "earthquake": "আবার কম্পন হতে পারে। বাড়ির ক্ষতি পরীক্ষা করুন।",
+   "wildfire": "আগুন জ্বালাবেন না। এলাকা ছাড়ার প্রস্তুতি নিন।"
+  },
+  "action": {
+   "flood": "এখনই উঁচু জায়গায় যান। বন্যার জল পার হবেন না।",
+   "cyclone": "উপকূল থেকে দূরে নিরাপদ আশ্রয়ে থাকুন।",
+   "landslide": "খাড়া ঢাল ও ঝোরার পাড় থেকে এখনই সরে যান।",
+   "heatwave": "ঠান্ডা জায়গায় থাকুন ও বারবার জল খান।",
+   "earthquake": "খোলা জায়গায় থাকুন, ক্ষতিগ্রস্ত বাড়ি থেকে দূরে থাকুন।",
+   "wildfire": "আগুনের এলাকা থেকে এখনই দূরে সরে যান।"
+  },
+  "zones": {"guwahati": "গুয়াহাটি", "imphal": "ইম্ফল", "gangtok": "গ্যাংটক", "dehradun": "দেরাদুন", "joshimath": "জোশীমঠ", "srinagar": "শ্রীনগর", "shimla": "শিমলা", "delhi": "দিল্লি", "jaipur": "জয়পুর", "ahmedabad": "আমেদাবাদ", "bhuj": "ভুজ", "patna": "পাটনা", "varanasi": "বারাণসী", "kolkata": "কলকাতা", "puri": "পুরী", "visakhapatnam": "বিশাখাপত্তনম", "chennai": "চেন্নাই", "mumbai": "মুম্বই", "nagpur": "নাগপুর", "bengaluru": "বেঙ্গালুরু", "kochi": "কোচি", "wayanad": "ওয়েনাড়", "idukki": "ইদুক্কি", "nicobar": "কার নিকোবর"}
+ },
+ "as": {
+  "template": "ডেমো, চৰকাৰী সতৰ্কবাণী নহয়। {zone}: {hazard} - {stage}। {action} {verification}",
+  "confirmed": "ক্ষেত্ৰ পৰ্যায়ৰ প্ৰতিবেদনে নিশ্চিত কৰিছে।",
+  "unverified": "ক্ষেত্ৰ পৰ্যায়ত এতিয়াও পৰীক্ষা হোৱা নাই।",
+  "stages": {"watch": "নজৰ ৰাখক", "alert": "সতৰ্ক থাকক", "action": "এতিয়াই ব্যৱস্থা লওক"},
+  "hazards": {"flood": "বানপানী", "cyclone": "ঘূৰ্ণীবতাহ", "landslide": "ভূমিস্খলন", "heatwave": "তাপপ্ৰবাহ", "earthquake": "ভূমিকম্প", "wildfire": "বনজুই"},
+  "watch": "চৰকাৰী ঘোষণালৈ মন কৰক।",
+  "alert": {
+   "flood": "ওখ ঠাইলৈ যাবলৈ সাজু হওক।",
+   "cyclone": "ঢিলা বস্তু বান্ধি থওক আৰু ওচৰৰ আশ্ৰয় শিবিৰ জানি লওক।",
+   "landslide": "থিয় ঢাল আৰু জুৰিৰ পাৰ এৰিবলৈ সাজু হওক।",
+   "heatwave": "সঘনাই পানী খাওক আৰু দুপৰীয়াৰ ৰ'দ এৰাই চলক।",
+   "earthquake": "পুনৰ জোকাৰণি আহিব পাৰে। ঘৰৰ ক্ষতি পৰীক্ষা কৰক।",
+   "wildfire": "জুই নজ্বলাব। ঠাই এৰিবলৈ সাজু হওক।"
+  },
+  "action": {
+   "flood": "এতিয়াই ওখ ঠাইলৈ যাওক। বানপানী পাৰ নহ'ব।",
+   "cyclone": "উপকূলৰ পৰা আঁতৰত সুৰক্ষিত আশ্ৰয়ত থাকক।",
+   "landslide": "থিয় ঢাল আৰু জুৰিৰ পাৰৰ পৰা এতিয়াই আঁতৰি যাওক।",
+   "heatwave": "শীতল ঠাইত থাকক আৰু সঘনাই পানী খাওক।",
+   "earthquake": "মুকলি ঠাইত থাকক, ক্ষতিগ্ৰস্ত ঘৰৰ পৰা আঁতৰত থাকক।",
+   "wildfire": "জুইৰ এলেকাৰ পৰা এতিয়াই আঁতৰি যাওক।"
+  },
+  "zones": {"guwahati": "গুৱাহাটী", "imphal": "ইম্ফল", "gangtok": "গেংটক", "dehradun": "ডেৰাডুন", "joshimath": "যোশীমঠ", "srinagar": "শ্ৰীনগৰ", "shimla": "শ্বিমলা", "delhi": "দিল্লী", "jaipur": "জয়পুৰ", "ahmedabad": "আহমেদাবাদ", "bhuj": "ভুজ", "patna": "পাটনা", "varanasi": "বাৰাণসী", "kolkata": "কলকাতা", "puri": "পুৰী", "visakhapatnam": "বিশাখাপট্টনম", "chennai": "চেন্নাই", "mumbai": "মুম্বাই", "nagpur": "নাগপুৰ", "bengaluru": "বেংগালুৰু", "kochi": "কোচি", "wayanad": "ৱায়ানাড", "idukki": "ইডুক্কি", "nicobar": "কাৰ নিকোবৰ"}
+ }
+}
