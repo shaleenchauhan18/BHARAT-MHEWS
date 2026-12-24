@@ -2,6 +2,10 @@
 
 **An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
+**Live site: <https://bharat-mhews.onrender.com>**
+
+It runs on free hosting, so the first visit after a quiet period can take about a minute.
+
 ![The home page: an area check beside a satellite map of India, with photo cards for each place](docs/dashboard.jpg)
 
 It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
