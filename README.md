@@ -2,6 +2,8 @@
 
 **An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
+![The dashboard replaying the June 2013 Uttarakhand disaster](docs/dashboard.png)
+
 It scores flood, cyclone, landslide, heatwave, earthquake and wildfire risk in 24 monitoring zones, then turns those scores into alerts, field verification and a printable situation report.
 
 > **This is not an official warning service.** It is not connected to SACHET or any government system, and it sends no messages. For real alerts, follow [SACHET](https://sachet.ndma.gov.in/), IMD, NCS, INCOIS, CWC and NDMA. In an emergency in India, call 112.
@@ -40,6 +42,7 @@ CAP status is always `Test` or `Exercise`, never `Actual`. The fields follow CAP
 | Recent earthquakes | **Live** | USGS |
 | Replay weather | **Real archive**, modelled and saved in this repository | Open-Meteo |
 | Temperature normals | **Reference**, 2021–2025 means, not IMD's 30-year climatology | Open-Meteo |
+| Map outline | **Reference**, public domain | Natural Earth |
 | Terrain, coast, vegetation, seismic zone | **Reference**, hand-curated approximations | This project |
 | Basin saturation, slope pore pressure | **Simulated.** No physical sensors exist | This project |
 | Model training data | **Synthetic.** No real disaster records were used | This project |
@@ -172,9 +175,9 @@ The models are trained during the build. If they are missing, unreadable or out 
 - Have fluent speakers review the translations in `backend/data/messages.json`.
 - Replace the shared official code with individual sign-in, and add rate limits and moderation. Reports are open to anyone.
 - Strip photo metadata on the server. The form removes it, but photos sent straight to the API keep it.
-- Replace the map tiles. OpenStreetMap's borders differ from the Survey of India's.
+- Use Survey of India boundaries. The main map uses Natural Earth's India-perspective outline, which is public domain but not certified. The report form uses OpenStreetMap, whose borders differ.
 - Check Open-Meteo's terms. Its free tier is for non-commercial use.
 
 Replay scores are not adjusted, so some zones start above Green or dip overnight. The archive has no storm energy (CAPE), so the heatwave model uses its training median.
 
-To rebuild the saved data, run `scripts.build_normals` (about six minutes) or `scripts.build_replays` with `python -m`.
+To rebuild the saved data, run `scripts.build_normals` (about six minutes), `scripts.build_replays` or `scripts.build_map` with `python -m`.

@@ -82,11 +82,11 @@ export const createReports = ({ zones, settings, officialEnabled, queue }) => {
   };
 
   const showMap = () => {
+    if (!settings || !globalThis.L) return;
     if (map) {
       map.invalidateSize();
       return;
     }
-    if (!settings || !globalThis.L) return;
     map = L.map("report-map", { minZoom: 3, maxZoom: 16 }).setView([fields.lat.value, fields.lon.value], 7);
     L.tileLayer(settings.tile_url, { attribution: settings.attribution }).addTo(map);
     pin = L.marker(map.getCenter(), { draggable: true, icon: pinIcon(fields.hazard.value, "unverified"), alt: "Report location" }).addTo(map);

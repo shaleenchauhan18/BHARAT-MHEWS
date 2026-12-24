@@ -7,7 +7,6 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
   const slider = byId("replay-slider");
   const play = byId("replay-play");
   const note = byId("replay-note");
-  const intro = note.textContent;
   const loaded = new Map();
   const buttons = new Map();
   let current = null;
@@ -80,7 +79,7 @@ export const createReplay = ({ onStart, onStep, onExit }) => {
     request += 1;
     pause();
     current = null;
-    note.textContent = intro;
+    note.textContent = "";
     byId("replay-player").hidden = true;
     markChoice();
     onExit();

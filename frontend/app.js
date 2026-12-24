@@ -19,8 +19,6 @@ const showError = (message) => {
   byId("error").hidden = !message;
 };
 
-const tierBadge = (tier) => el("span", { class: `tier-${tier}` }, el("i", { class: "dot" }), TIERS[tier].label);
-
 const isDark = () => {
   const chosen = document.documentElement.dataset.theme;
   return chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -28,7 +26,8 @@ const isDark = () => {
 
 const applyTheme = () => {
   document.documentElement.toggleAttribute("data-dark-map", isDark());
-  byId("theme-toggle").textContent = isDark() ? "Light mode" : "Dark mode";
+  byId("theme-toggle").setAttribute("aria-label", isDark() ? "Switch to light mode" : "Switch to dark mode");
+  byId("theme-toggle").title = isDark() ? "Light mode" : "Dark mode";
   if (state.feed) render();
   if (state.forecast) renderTrajectory();
   if (drawer.open && state.drawerForecast) renderDrawerChart();
@@ -45,14 +44,26 @@ const renderFeeds = () => {
   byId("feeds").replaceChildren(...items);
 };
 
-const renderCards = () => {
-  const { summary } = state.feed;
+const headline = (counts, total) => {
+  const hazard = state.hazard === "all" ? "" : `${HAZARDS[state.hazard].toLowerCase()} `;
+  const zones = (count) => `${count} ${count === 1 ? "zone" : "zones"}`;
+  const suffix = hazard ? ` for ${hazard.trim()}` : "";
+  if (counts.red) return `${zones(counts.red)} ${counts.red === 1 ? "needs" : "need"} action${suffix}`;
+  if (counts.orange) return `${zones(counts.orange)} on alert${suffix}`;
+  if (counts.yellow) return `${zones(counts.yellow)} to watch${suffix}`;
+  return `All ${total} zones are at normal ${hazard}risk`;
+};
+
+const renderSummary = () => {
+  const { summary, zones } = state.feed;
   const top = zoneById(summary.highest_zone_id);
-  const card = (value, ...label) => el("div", { class: "card" }, el("b", { textContent: value }), el("span", {}, ...label));
-  byId("cards").replaceChildren(
-    card(wholeScore(top.display_score), `Highest: ${top.name}`),
-    card(Math.round(summary.average_score), state.replay ? "Scenario average" : "National average"),
-    ...["red", "orange", "yellow", "green"].map((tier) => card(summary.tier_counts[tier], tierBadge(tier))),
+  const order = ["red", "orange", "yellow", "green"];
+  byId("overview-title").textContent = headline(summary.tier_counts, zones.length);
+  byId("overview-note").textContent = `Highest is ${top.name} at ${wholeScore(top.display_score)}. ${state.replay ? "Scenario" : "National"} average ${Math.round(summary.average_score)}.`;
+  byId("cells").replaceChildren(...zones.map((zone) => el("i", { class: `tier-${zone.tier}`, title: `${zone.name}: ${wholeScore(zone.display_score)}` })));
+  byId("cells").setAttribute("aria-label", order.map((tier) => `${TIERS[tier].label}: ${summary.tier_counts[tier]}`).join(", "));
+  byId("tiers").replaceChildren(
+    ...order.map((tier) => el("div", { class: `tier-${tier}` }, el("dt", {}, TIERS[tier].label, el("small", { textContent: TIERS[tier].range })), el("dd", { textContent: summary.tier_counts[tier] }))),
   );
 };
 
@@ -60,14 +71,14 @@ const renderQueue = () => {
   byId("queue-note").textContent =
     state.hazard === "all" ? "Sorted by composite risk, highest first" : `Sorted by ${HAZARDS[state.hazard].toLowerCase()} risk, highest first`;
   byId("queue").replaceChildren(
-    ...state.feed.zones.map((zone, position) => {
+    ...state.feed.zones.map((zone) => {
       const change = zone.affected ? ` (${zone.delta >= 0 ? "+" : "−"}${Math.abs(Math.round(zone.delta))} composite)` : "";
       const button = el(
         "button",
         { type: "button" },
-        el("span", { textContent: position + 1 }),
+        el("span", { class: `mark tier-${zone.tier}`, textContent: wholeScore(zone.display_score) }),
         el("span", {}, zone.name, el("small", { textContent: `${zone.state} · ${HAZARDS[zone.dominant_hazard]}${change}` })),
-        el("span", { class: "score" }, String(wholeScore(zone.display_score)), el("small", {}, tierBadge(zone.tier))),
+        el("span", { class: "level", textContent: TIERS[zone.tier].label }),
       );
       button.addEventListener("click", () => openDrawer(zone.id));
       return el("li", {}, button);
@@ -107,15 +118,16 @@ const loadReports = async () => {
 const render = () => {
   const simulated = state.feed.simulated;
   byId("sim-banner").hidden = !simulated && !state.replay;
-  byId("banner-title").textContent = state.replay ? "HISTORICAL REPLAY" : "SIMULATED SCENARIO";
+  byId("banner-title").textContent = state.replay ? "Historical replay" : "Simulated scenario";
   byId("banner-text").textContent = state.replay
     ? `${state.replay.title}. These are past conditions, not current ones.`
     : "These scores are hypothetical, not current conditions.";
   byId("banner-reset").textContent = state.replay ? "Exit replay" : "Reset to current conditions";
-  byId("overview-title").textContent = state.replay ? "Scenario risk overview" : "National risk overview";
+  byId("trajectory-title").textContent = state.replay ? "The 24 hours before, in" : "Next 24 hours in";
+  byId("alerts-count").textContent = state.feed.alerts.length;
   byId("assumptions").replaceChildren(...(state.feed.assumptions ?? []).map((text) => el("li", { textContent: text })));
   renderFeeds();
-  renderCards();
+  renderSummary();
   renderQueue();
   state.map?.render(state.feed.zones);
   drawDominant(state.feed.summary.dominant_hazard_counts);
@@ -197,7 +209,7 @@ const openDrawer = async (zoneId) => {
     .map(([hazard, score]) => {
       const fill = el("i");
       fill.style.width = `${score}%`;
-      return el("div", { class: `bar tier-${tierFor(score)}` }, HAZARDS[hazard], el("div", { class: "track" }, fill), el("b", { textContent: wholeScore(score) }));
+      return el("div", { class: `bar-row tier-${tierFor(score)}` }, HAZARDS[hazard], el("div", { class: "track" }, fill), el("b", { textContent: wholeScore(score) }));
     });
   const rows = Object.values(zone.inputs).map((input) =>
     el("tr", {}, el("td", { textContent: input.label }), el("td", { textContent: `${input.value} ${input.unit === "0–1" ? "" : input.unit}` }), el("td", { textContent: SOURCES[input.source] })),
@@ -206,7 +218,7 @@ const openDrawer = async (zoneId) => {
   byId("drawer-body").replaceChildren(
     ...(state.feed.simulated ? [el("p", {}, el("strong", { textContent: "Simulated scenario" }))] : []),
     ...(state.replay ? [el("p", {}, el("strong", { textContent: `Historical replay, ${formatTime(state.feed.generated_at)} IST` }))] : []),
-    el("p", { class: "verdict" }, `Composite risk ${wholeScore(zone.composite)} · `, tierBadge(compositeTier)),
+    el("p", { class: "verdict" }, el("span", { class: `mark tier-${compositeTier}`, textContent: wholeScore(zone.composite) }), `${TIERS[compositeTier].label}. Composite risk out of 100.`),
     ...(zone.advisory ? [el("p", { class: "advisory", textContent: zone.advisory })] : []),
     el("h3", { textContent: "Risk by hazard" }),
     ...bars,
@@ -309,12 +321,32 @@ const queue = createQueue({
   onSent: () => Promise.all([loadReports(), state.replay ? null : loadFeed()]),
 });
 
+const setUpTabs = () => {
+  const tabs = [...byId("tabs").children];
+  const show = (chosen) => {
+    for (const tab of tabs) {
+      const active = tab === chosen;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      byId(tab.getAttribute("aria-controls")).hidden = !active;
+    }
+  };
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => show(tab));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      show(next);
+      next.focus();
+    });
+  }
+};
+
 const start = async () => {
   buildPills();
   buildReportLegend();
-  byId("legend").replaceChildren(
-    ...Object.entries(TIERS).map(([tier, { range }]) => el("li", {}, tierBadge(tier), ` ${range}`)),
-  );
+  setUpTabs();
   byId("theme-toggle").addEventListener("click", () => {
     const theme = isDark() ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
@@ -367,7 +399,7 @@ const start = async () => {
   byId("banner-reset").addEventListener("click", returnToLive);
 
   const [metadata] = await Promise.all([api.metadata().catch(() => null), loadFeed()]);
-  if (metadata) state.map = createMap(metadata.map, openDrawer);
+  if (metadata) state.map = createMap(openDrawer);
   if (!state.feed) return;
   state.map?.render(state.feed.zones);
   state.zones = state.feed.zones;

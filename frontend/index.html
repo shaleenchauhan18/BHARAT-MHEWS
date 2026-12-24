@@ -12,130 +12,133 @@
     } catch {}
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Tamil:wght@400;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to dashboard</a>
-  <header class="masthead">
-    <div>
-      <h1>Bharat-MHEWS</h1>
-      <p>All-India multi-hazard risk monitor</p>
-    </div>
-    <div class="masthead-tools">
-      <div class="feeds" id="feeds" aria-live="polite">Loading feeds…</div>
-      <button type="button" id="sync-badge" aria-live="polite">Online</button>
-      <button type="button" id="sitrep-open" disabled>Export situation report</button>
-      <button type="button" id="report-open" disabled>Report a hazard</button>
-      <button type="button" id="theme-toggle">Dark mode</button>
+  <header class="bar">
+    <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"/><path d="M12 7a5 5 0 0 1 5 5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 21.5A9.5 9.5 0 0 1 2.5 12"/><path d="M12 17a5 5 0 0 1-5-5"/></svg>Bharat-MHEWS</h1>
+    <div class="hazards" id="pills" role="group" aria-label="Filter by hazard"></div>
+    <div class="bar-tools">
+      <button type="button" class="quiet" id="sync-badge" aria-live="polite">Online</button>
+      <button type="button" class="quiet" id="sitrep-open" disabled>Export report</button>
+      <button type="button" class="icon" id="theme-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="half" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+      <button type="button" class="primary" id="report-open" disabled>Report a hazard</button>
     </div>
   </header>
 
   <div class="sim-banner" id="sim-banner" role="status" hidden>
-    <strong id="banner-title">SIMULATED SCENARIO</strong>
+    <strong id="banner-title">Simulated scenario</strong>
     <span id="banner-text">These scores are hypothetical, not current conditions.</span>
     <button type="button" id="banner-reset">Reset to current conditions</button>
   </div>
   <div class="error" id="error" role="alert" hidden></div>
 
-  <main id="main" class="layout">
-    <div class="column">
-      <section aria-labelledby="overview-title">
-        <h2 id="overview-title">National risk overview</h2>
-        <div class="cards" id="cards"></div>
-      </section>
+  <main id="main">
+    <div class="stage">
+      <div class="map-area">
+        <div id="map" role="region" aria-label="Map of monitoring zones. The zone list has the same information."></div>
 
-      <section class="panel" aria-labelledby="replay-title">
-        <h2 id="replay-title">Historical event replay</h2>
-        <p class="note" id="replay-note">Replay the 24 hours before a past disaster, scored by the same models.</p>
-        <div class="presets" id="replay-choices" role="group" aria-label="Choose an event"></div>
-        <div id="replay-player" hidden>
-          <div class="replay-controls">
-            <button type="button" id="replay-play">Play</button>
-            <label class="replay-slider"><span id="replay-time"></span><input type="range" id="replay-slider" min="0" max="24" step="1" aria-label="Hours before the event"></label>
-            <button type="button" id="replay-exit">Exit replay</button>
+        <section class="summary" aria-labelledby="overview-title">
+          <h2 id="overview-title">Loading risk scores…</h2>
+          <p id="overview-note"></p>
+          <div class="cells" id="cells" role="img"></div>
+          <dl class="tiers" id="tiers"></dl>
+          <div class="report-legend" id="report-legend"></div>
+          <p class="feeds" id="feeds"></p>
+        </section>
+
+        <section class="dock" aria-labelledby="replay-title">
+          <div class="dock-head">
+            <h2 id="replay-title">Replay a past disaster</h2>
+            <div class="choices" id="replay-choices" role="group" aria-labelledby="replay-title"></div>
           </div>
-          <div class="replay-paths" id="replay-paths"></div>
-          <p class="note">Modelled past weather, scored by models trained on synthetic data. Not proof of forecasting skill.</p>
-          <details class="note"><summary>Limits of this replay</summary><ul class="assumptions" id="replay-limits"></ul></details>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="map-title">
-        <div class="panel-head">
-          <h2 id="map-title">Risk map</h2>
-          <div class="pills" id="pills" role="group" aria-label="Filter by hazard"></div>
-        </div>
-        <div id="map" role="region" aria-label="Map of monitoring zones. The priority queue lists the same zones."></div>
-        <ul class="legend" id="legend"></ul>
-        <div class="legend" id="report-legend"></div>
-      </section>
-
-      <div class="pair">
-        <section class="panel" aria-labelledby="dominant-title">
-          <h2 id="dominant-title">Dominant hazards</h2>
-          <p class="note">Zones where each hazard scores highest</p>
-          <div class="chart"><canvas id="dominant-chart" role="img" aria-labelledby="dominant-title"></canvas></div>
-        </section>
-        <section class="panel" aria-labelledby="trajectory-title">
-          <div class="panel-head">
-            <h2 id="trajectory-title">24h risk trajectory</h2>
-            <label>Zone <select id="trajectory-zone"></select></label>
-          </div>
-          <p class="note" id="trajectory-note"></p>
-          <div class="chart"><canvas id="trajectory-chart" role="img" aria-labelledby="trajectory-title"></canvas></div>
-        </section>
-      </div>
-
-      <div class="pair">
-        <section class="panel" aria-labelledby="quakes-title">
-          <h2 id="quakes-title">Recent earthquakes</h2>
-          <p class="note" id="quakes-note"></p>
-          <ol class="quakes" id="quakes"></ol>
-        </section>
-        <section class="panel" aria-labelledby="metrics-title">
-          <h2 id="metrics-title">Model quality</h2>
-          <p class="note" id="metrics-note"></p>
-          <div class="scroll">
-            <table>
-              <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
-              <tbody id="metrics"></tbody>
-            </table>
+          <p class="note" id="replay-note" role="status"></p>
+          <div id="replay-player" hidden>
+            <div class="replay-controls">
+              <button type="button" class="primary" id="replay-play">Play</button>
+              <label class="replay-slider"><span id="replay-time"></span><input type="range" id="replay-slider" min="0" max="24" step="1" aria-label="Hours before the event"></label>
+              <button type="button" id="replay-exit">Exit</button>
+            </div>
+            <div class="replay-paths" id="replay-paths"></div>
+            <details class="note"><summary>Modelled past weather and synthetic-data models. Not proof of forecasting skill.</summary><ul class="assumptions" id="replay-limits"></ul></details>
           </div>
         </section>
       </div>
+
+      <aside class="rail" aria-label="Zones, alerts and simulator">
+        <div class="tabs" id="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-zones" aria-controls="panel-zones" aria-selected="true">Zones</button>
+          <button type="button" role="tab" id="tab-alerts" aria-controls="panel-alerts" aria-selected="false" tabindex="-1">Alerts <span id="alerts-count">0</span></button>
+          <button type="button" role="tab" id="tab-simulator" aria-controls="panel-simulator" aria-selected="false" tabindex="-1">Simulator</button>
+        </div>
+
+        <section class="rail-panel" role="tabpanel" id="panel-zones" aria-labelledby="tab-zones">
+          <p class="note" id="queue-note"></p>
+          <ol class="queue" id="queue"></ol>
+        </section>
+
+        <section class="rail-panel" role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" hidden>
+          <p class="note" id="alerts-note"></p>
+          <ol class="queue alerts" id="alerts"></ol>
+          <div id="alert-detail"></div>
+        </section>
+
+        <section class="rail-panel" role="tabpanel" id="panel-simulator" aria-labelledby="tab-simulator" hidden>
+          <p class="note">Move a slider and the map recalculates. Anything you leave alone stays at its current reading.</p>
+          <div class="choices" id="presets" role="group" aria-label="Scenario presets"></div>
+          <form id="simulator">
+            <label class="scope">Apply to <select id="scope"></select></label>
+            <div id="controls"></div>
+            <button type="reset" id="sim-reset">Reset scenario</button>
+          </form>
+          <ul class="assumptions" id="assumptions"></ul>
+        </section>
+      </aside>
     </div>
 
-    <aside class="column">
-      <section class="panel" aria-labelledby="alerts-title">
-        <h2 id="alerts-title">Alert feed</h2>
-        <p class="note" id="alerts-note"></p>
-        <ol class="queue alerts" id="alerts"></ol>
-        <div id="alert-detail"></div>
+    <div class="band split outlook">
+      <section aria-labelledby="trajectory-title">
+        <div class="inline-head">
+          <h2 id="trajectory-title">Next 24 hours in</h2>
+          <select id="trajectory-zone" aria-label="Zone"></select>
+        </div>
+        <p class="note" id="trajectory-note"></p>
+        <div class="chart"><canvas id="trajectory-chart" role="img" aria-labelledby="trajectory-title"></canvas></div>
       </section>
+      <section aria-labelledby="dominant-title">
+        <h2 id="dominant-title">What leads the risk</h2>
+        <p class="note">Zones where each hazard scores highest</p>
+        <ul class="bars" id="dominant"></ul>
+      </section>
+    </div>
 
-      <section class="panel" aria-labelledby="simulator-title">
-        <h2 id="simulator-title">Scenario simulator</h2>
-        <p class="note">Move a slider to recalculate risk. Values you leave alone stay at current readings.</p>
-        <div class="presets" id="presets" role="group" aria-label="Scenario presets"></div>
-        <form id="simulator">
-          <label class="scope">Apply to <select id="scope"></select></label>
-          <div id="controls"></div>
-          <button type="reset" id="sim-reset">Reset scenario</button>
-        </form>
-        <ul class="assumptions" id="assumptions"></ul>
+    <div class="band split evidence">
+      <section aria-labelledby="quakes-title">
+        <h2 id="quakes-title">Recent earthquakes</h2>
+        <p class="note" id="quakes-note"></p>
+        <ol class="quakes" id="quakes"></ol>
       </section>
-
-      <section class="panel" aria-labelledby="queue-title">
-        <h2 id="queue-title">Response priority queue</h2>
-        <p class="note" id="queue-note"></p>
-        <ol class="queue" id="queue"></ol>
+      <section aria-labelledby="metrics-title">
+        <h2 id="metrics-title">How the models perform</h2>
+        <p class="note" id="metrics-note"></p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th scope="col">Hazard</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">F1</th><th scope="col">AUC</th></tr></thead>
+            <tbody id="metrics"></tbody>
+          </table>
+        </div>
       </section>
-    </aside>
+    </div>
   </main>
 
-  <footer>
-    <p id="disclaimer">Decision-support demonstration, not an official warning service. Follow IMD, NCS, INCOIS, CWC and NDMA for official alerts.</p>
-    <p>Weather: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes: <a href="https://earthquake.usgs.gov/">USGS</a>. Basin saturation and slope pore pressure are simulated sensors. Map borders follow OpenStreetMap and may differ from the Survey of India.</p>
+  <footer class="band">
+    <p id="disclaimer">A demonstration, not an official warning service.</p>
+    <p>For real alerts, follow IMD, NCS, INCOIS, CWC and NDMA. In an emergency, call 112.</p>
+    <p class="sources">Weather from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Earthquakes from <a href="https://earthquake.usgs.gov/">USGS</a>. Basin saturation and slope pore pressure are simulated sensors. Main map from Natural Earth's India-perspective outline, not certified by the Survey of India. The report form uses OpenStreetMap.</p>
   </footer>
 
   <dialog id="drawer" aria-labelledby="drawer-title">
