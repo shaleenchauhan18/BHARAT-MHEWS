@@ -1,5 +1,7 @@
 # Bharat-MHEWS
 
+[![Tests](https://github.com/shaleenchauhan18/BHARAT-MHEWS/actions/workflows/tests.yml/badge.svg)](https://github.com/shaleenchauhan18/BHARAT-MHEWS/actions/workflows/tests.yml)
+
 **An all-India multi-hazard early-warning dashboard, built as a portfolio demonstration.**
 
 **Live site: <https://bharat-mhews.onrender.com>**
