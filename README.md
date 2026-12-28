@@ -225,7 +225,7 @@ Earthquakes cannot be predicted. That score combines a seismic-zone baseline wit
 
 ## Run it locally
 
-You need Python 3.11 or later. These commands use PowerShell, from the project folder:
+You need Python 3.12 or later. These commands use PowerShell, from the project folder:
 
 ```powershell
 py -m venv venv
@@ -252,6 +252,8 @@ All are optional environment variables.
 ```
 
 Tests use fake API responses and a temporary database, so they need no network and leave your data alone.
+
+To suggest a change or correct a translation, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Deploy to Render
 
