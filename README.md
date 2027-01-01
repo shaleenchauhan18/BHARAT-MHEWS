@@ -189,6 +189,8 @@ What this shows:
 - **Precision is low because disasters are rare.** Most days at Watch pass without a recorded event.
 - **Live results will be worse.** The test used past weather, which is more exact than a forecast.
 
+The [model card](docs/MODEL_CARD.md) covers what the models should not be used for and how sure these results are.
+
 ### How they work
 
 Flood, landslide, cyclone and heatwave are logistic regressions on four to six weather and terrain inputs, so each one is a formula. Wildfire uses 150 small decision trees, which caught 17 points more of the real fire days than a formula. For the other four, trees gave no clear gain, so the formula was kept.
