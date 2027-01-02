@@ -7,7 +7,7 @@ from backend.zones import ZONES
 
 def test_offline_copy_includes_every_page_file():
     worker = (config.FRONTEND / "sw.js").read_text(encoding="utf-8")
-    listed = set(re.findall(r'"/([^"]+\.(?:js|json|css|svg|png))"', worker))
+    listed = set(re.findall(r'"/([^"]+\.(?:js|json|css|svg|png|jpg))"', worker))
     files = {
         path.relative_to(config.FRONTEND).as_posix()
         for path in config.FRONTEND.rglob("*")
@@ -32,6 +32,19 @@ def test_manifest_and_worker_are_served(client):
     worker = client.get("/sw.js")
     assert worker.status_code == 200 and "javascript" in worker.headers["content-type"]
     assert json.loads(client.get("/hi.json").content)
+
+
+def test_shared_links_show_a_picture_and_say_it_is_a_demo(client):
+    page = client.get("/").text
+    tags = dict(re.findall(r'<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]+)">', page))
+    assert tags["og:title"] == re.search(r"<title>(.+)</title>", page)[1]
+    assert "student demo" in tags["og:description"] and "Not an official warning service" in tags["og:description"]
+    assert tags["twitter:card"] == "summary_large_image"
+    assert tags["og:image"].startswith(tags["og:url"])
+    picture = client.get("/" + tags["og:image"].removeprefix(tags["og:url"]))
+    assert picture.status_code == 200 and picture.headers["content-type"] == tags["og:image:type"]
+    # Some apps show no picture when the file is large.
+    assert picture.content.startswith(b"\xff\xd8\xff") and len(picture.content) < 300_000
 
 
 def test_hindi_reports_are_stored_exactly(client):

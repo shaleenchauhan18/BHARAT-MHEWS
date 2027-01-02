@@ -8,7 +8,7 @@ const DATA_TIMEOUT_MS = 12000;
 const PAGES = [
   "/", "/style.css", "/app.js", "/i18n.js", "/hi.json", "/api.js", "/icons.js", "/share.js", "/alerts.js", "/charts.js",
   "/finder.js", "/map.js", "/outdoors.js", "/queue.js", "/replay.js", "/reports.js", "/simulator.js", "/sitrep.js",
-  "/map-data.json", "/photos/credits.json", "/manifest.json", "/icons/icon.svg", "/icons/icon-192.png",
+  "/map-data.json", "/photos/credits.json", "/manifest.json", "/icons/icon.svg", "/icons/icon-192.png", "/preview.jpg",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js",
